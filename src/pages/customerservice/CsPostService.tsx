@@ -429,13 +429,13 @@ export default function CsPostService() {
           <table key={filter} className="w-full text-sm">
             <thead className="bg-[#1a1f6e] text-white">
               <tr>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Booking No.</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Client</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Service Date</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Payment</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Amount Paid</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Status</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Actions</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Booking No.</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Client</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Service Date</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Payment</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Amount Paid</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Status</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Actions</th>
               </tr>
             </thead>
 
@@ -444,19 +444,19 @@ export default function CsPostService() {
                 const statusLabel = getCustomerServiceStatus(booking);
                 return (
                   <tr key={`${filter}-${booking.bookingId || booking.id}`} className="hover:bg-slate-50">
-                    <td className="px-4 py-2.5 font-medium text-slate-800">{booking.bookingNo || '-'}</td>
-                    <td className="px-4 py-2.5 text-slate-900">{booking.client}</td>
-                    <td className="px-4 py-2.5 text-slate-500">{booking.date || '-'}</td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2 font-medium text-slate-800">{booking.bookingNo || '-'}</td>
+                    <td className="px-3 py-2 text-slate-900">{booking.client}</td>
+                    <td className="px-3 py-2 text-slate-500">{booking.date || '-'}</td>
+                    <td className="px-3 py-2">
                       {booking.paymentStatus ? <StatusBadge status={booking.paymentStatus} size="xs" variant="outline" /> : '-'}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-900">
+                    <td className="px-3 py-2 text-slate-900">
                       {booking.amountPaid !== null && booking.amountPaid !== undefined ? formatAmount(booking.amountPaid) : '-'}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2">
                       <StatusBadge status={statusLabel} size="xs" variant="outline" />
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Booking actions">
@@ -479,7 +479,7 @@ export default function CsPostService() {
 
               {!paginatedBookings.length && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
                     No post-service records found.
                   </td>
                 </tr>

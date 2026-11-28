@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Award, Megaphone, TrendingDown, TrendingUp } from 'lucide-react';
+import { Award, TrendingDown, TrendingUp } from 'lucide-react';
 import type { ForecastDashboard } from './types';
 import { EmptyState, Panel, StatCard } from './shared';
 import { CHART_BOX, SERVICE_COLORS, axisTick, gridStroke, num, pct, tooltipStyle } from './format';
+import { tableCellClasses, tableClasses, tableHeadClasses, tableHeaderCellClasses, tableRowClasses } from '../../ui/StandardTable';
+import { TREND_LABELS, changeText, comparisonRows, comparisonTotal, forecastText, shareText } from './serviceComparison.logic';
 
 /** Bookings with no recorded service type. */
 const UNMAPPED_COLOR = '#94a3b8';
@@ -63,7 +65,8 @@ export default function ServiceDemandTab({ data }: { data: ForecastDashboard }) 
             <input type="checkbox" checked={includeUnmapped} onChange={(event) => setIncludeUnmapped(event.target.checked)} disabled={unmapped.forecast <= 0} className="h-3.5 w-3.5 accent-[#1a1f6e]" />
             Include unmapped
           </label>}>
-          {slices.length ? <div className="flex flex-col items-center gap-6 sm:flex-row sm:justify-center">
+          {/* flex-1 + centring: the donut and legend sit in the middle of the panel (which matches the bar chart's height), not at the top. */}
+          {slices.length ? <div className="flex flex-1 flex-col items-center justify-center gap-6 sm:flex-row">
             <div className="relative h-[200px] w-[200px] shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -85,15 +88,74 @@ export default function ServiceDemandTab({ data }: { data: ForecastDashboard }) 
               </li>)}
             </ul>
           </div> : <EmptyState text="No forecast demand for these services." />}
-          {most && <div className="mt-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
-            <Megaphone size={20} className="mt-0.5 shrink-0 text-[#d4a72c]" aria-hidden="true" />
-            <div>
-              <p className="text-sm font-semibold text-slate-900">Key Takeaway</p>
-              <p className="text-xs leading-5 text-slate-700">{mostNames.join(' and ')} {mostNames.length > 1 ? 'are' : 'is'} expected to remain the most in-demand service{mostNames.length > 1 ? 's' : ''} in the forecast period.</p>
-            </div>
-          </div>}
         </Panel>
       </div>
     )}
+
+    {hasMapped && <ServiceComparisonPanel services={services} forecastDays={data.params.forecastDays} previousDays={prevDays} />}
   </div>;
+}
+
+const TREND_TONE: Record<'up' | 'down' | 'neutral' | 'new' | 'muted', { badge: string; change: string }> = {
+  up: { badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200', change: 'text-emerald-700' },
+  down: { badge: 'bg-red-50 text-red-700 ring-red-200', change: 'text-red-700' },
+  neutral: { badge: 'bg-slate-100 text-slate-700 ring-slate-200', change: 'text-slate-700' },
+  new: { badge: 'bg-blue-50 text-blue-700 ring-blue-200', change: 'text-slate-500' },
+  muted: { badge: 'bg-slate-50 text-slate-500 ring-slate-200', change: 'text-slate-500' },
+};
+
+/**
+ * Service Comparison (spec bms/0024): each main service's forecast next to its previous period,
+ * with the change, the API's trend and its share of the mapped forecast. Busiest forecast first;
+ * a total row across the four services; a note when bookings with no service type are left out.
+ */
+function ServiceComparisonPanel({ services, forecastDays, previousDays }: { services: ForecastDashboard['services']; forecastDays: number; previousDays: number }) {
+  const rows = comparisonRows(services.rows);
+  const total = comparisonTotal(services);
+  const unmapped = services.unclassified;
+  const headings = ['Service', `Next ${forecastDays} days`, `Previous ${previousDays} days`, 'Change', 'Trend', 'Share'];
+  const right = (heading: string) => heading !== 'Service' && heading !== 'Trend';
+  return <Panel title="Service Comparison" subtitle={`Expected bookings per service compared with the previous ${previousDays} days`}>
+    <div className="overflow-x-auto" data-testid="service-comparison">
+      <table className={`${tableClasses} min-w-[640px] table-auto`}>
+        <thead className={tableHeadClasses}>
+          <tr>{headings.map((heading) => <th key={heading} scope="col" className={`${tableHeaderCellClasses} whitespace-nowrap ${right(heading) ? 'text-right' : ''}`}>{heading}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const trend = TREND_LABELS[row.trend];
+            const tone = TREND_TONE[trend.tone];
+            return <tr key={row.service} className={tableRowClasses}>
+              <th scope="row" className={`${tableCellClasses} whitespace-nowrap text-left font-semibold text-[#0f1352]`}>
+                <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: SERVICE_COLORS[row.service] ?? UNMAPPED_COLOR }} aria-hidden="true" />{row.service}</span>
+              </th>
+              <td className={`${tableCellClasses} text-right font-semibold tabular-nums`}>{forecastText(row.forecast)}</td>
+              <td className={`${tableCellClasses} text-right tabular-nums`}>{row.previousActual}</td>
+              <td className={`${tableCellClasses} text-right font-semibold tabular-nums ${tone.change}`}>{changeText(row.changePct)}</td>
+              <td className={tableCellClasses}>
+                <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${tone.badge}`}>
+                  <span aria-hidden="true">{trend.symbol}</span>{trend.label}
+                </span>
+              </td>
+              <td className={`${tableCellClasses} text-right tabular-nums`}>{shareText(row.forecastSharePct)}</td>
+            </tr>;
+          })}
+        </tbody>
+        <tfoot>
+          <tr className="bg-slate-50">
+            <th scope="row" className={`${tableCellClasses} text-left font-bold text-[#0f1352]`}>All four services</th>
+            <td className={`${tableCellClasses} text-right font-bold tabular-nums`}>{forecastText(total.forecast)}</td>
+            <td className={`${tableCellClasses} text-right font-bold tabular-nums`}>{total.previous}</td>
+            <td className={`${tableCellClasses} text-right font-bold tabular-nums`}>{changeText(total.change)}</td>
+            <td className={tableCellClasses} />
+            <td className={`${tableCellClasses} text-right font-bold tabular-nums`}>{total.forecast > 0 ? '100%' : '0%'}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <p className="mt-3 text-xs leading-5 text-slate-500">
+      Growing or Declining means a change of at least 10% and at least one booking; smaller changes show as Steady. No recent bookings means the service had none in the previous {previousDays} days.
+      {unmapped.forecast > 0 && ` Not in this table: ${unmapped.forecast < 1 ? 'less than 1 expected booking' : `about ${Math.round(unmapped.forecast)} expected booking${Math.round(unmapped.forecast) === 1 ? '' : 's'}`} with no recognised service type.`}
+    </p>
+  </Panel>;
 }

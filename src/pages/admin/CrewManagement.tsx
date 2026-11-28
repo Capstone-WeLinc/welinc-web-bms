@@ -203,15 +203,15 @@ export default function CrewManagement() {
             <table className="w-full min-w-[960px] table-auto text-sm">
               <thead>
                 <tr className="bg-[#1a1f6e]">
-                  {headings.map(heading => <th key={heading} scope="col" className={`whitespace-nowrap px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-white ${heading === 'Actions' ? 'text-center' : 'text-left'}`}>{heading}</th>)}
+                  {headings.map(heading => <th key={heading} scope="col" className={`whitespace-nowrap px-3 py-2 text-xs font-semibold uppercase tracking-wide text-white ${heading === 'Actions' ? 'text-center' : 'text-left'}`}>{heading}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={headings.length} className="px-4 py-14 text-center text-sm text-slate-500">Loading {kind}...</td></tr>
+                  <tr><td colSpan={headings.length} className="px-3 py-14 text-center text-sm text-slate-500">Loading {kind}...</td></tr>
                 ) : visible.length === 0 ? (
                   <tr>
-                    <td colSpan={headings.length} className="px-4 py-16 text-center">
+                    <td colSpan={headings.length} className="px-3 py-16 text-center">
                       <Users className="mx-auto mb-2 h-8 w-8 text-slate-400" aria-hidden="true" />
                       <p className="text-sm font-semibold text-slate-800">{rows.length === 0 ? `No ${kind} yet` : `No ${kind} match your filters`}</p>
                       <p className="mt-1 text-sm text-slate-500">{rows.length === 0 ? `A ${noun} shows up here once they have a BMS account with the ${Noun} role.` : 'Try a different search or status.'}</p>
@@ -219,7 +219,7 @@ export default function CrewManagement() {
                   </tr>
                 ) : visible.map(member => (
                   <tr key={member.id} className="transition-colors hover:bg-slate-50/70">
-                    <td className="px-4 py-3 align-middle">
+                    <td className="px-3 py-2 align-middle">
                       <div className="flex min-w-0 items-center gap-3">
                         <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#eef0fa] text-xs font-semibold text-[#1a1f6e]">{initialsOf(member.fullName) || '?'}</span>
                         <div className="min-w-0">
@@ -228,10 +228,10 @@ export default function CrewManagement() {
                         </div>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 align-middle tabular-nums text-slate-700">{formatPhone(member.contact)}</td>
-                    <td className="px-4 py-3 align-middle"><StatusPill status={member.status} /></td>
-                    {kind === 'drivers' && <td className="px-4 py-3 align-middle"><LicenseCell member={member} /></td>}
-                    <td className="px-4 py-3 align-middle">
+                    <td className="whitespace-nowrap px-3 py-2 align-middle tabular-nums text-slate-700">{formatPhone(member.contact)}</td>
+                    <td className="px-3 py-2 align-middle"><StatusPill status={member.status} /></td>
+                    {kind === 'drivers' && <td className="px-3 py-2 align-middle"><LicenseCell member={member} /></td>}
+                    <td className="px-3 py-2 align-middle">
                       <div className="flex justify-center">
                         <EditButton name={member.fullName} onEdit={() => setEditTarget({ role: member.role, id: member.id })} />
                       </div>

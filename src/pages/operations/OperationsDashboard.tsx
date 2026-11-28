@@ -187,30 +187,30 @@ export default function OperationsDashboard() {
               <thead className="bg-[#1a1f6e]">
                 <tr>
                   {['JOB ORDER NO.', 'SERVICE DATE', 'CLIENT', 'TRUCK', 'DRIVER', 'STATUS'].map(column => (
-                    <th key={column} className="whitespace-nowrap px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-white">{column}</th>
+                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">{column}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={6} className="px-4 py-12 text-center text-slate-400">Loading...</td></tr>
+                  <tr><td colSpan={6} className="px-3 py-12 text-center text-slate-400">Loading...</td></tr>
                 ) : work.toDistribute.length === 0 ? (
-                  <tr><td colSpan={6} className="px-4 py-12 text-center text-slate-500">No job orders waiting to be distributed.</td></tr>
+                  <tr><td colSpan={6} className="px-3 py-12 text-center text-slate-500">No job orders waiting to be distributed.</td></tr>
                 ) : work.toDistribute.slice(0, VISIBLE_JOB_ORDERS).map(order => {
                   const serviceDate = toDateKey(order.serviceDate);
                   return (
                     <tr key={order.id} className="transition-colors hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-slate-900">{order.jobOrderNo || order.id}</td>
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-900">
+                      <td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums text-slate-900">{order.jobOrderNo || order.id}</td>
+                      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-900">
                         <span className="inline-flex flex-wrap items-center gap-2">
                           {formatJobOrderDate(serviceDate)}
                           {serviceDate < today && <span className="inline-flex items-center rounded-full border border-red-300 bg-red-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-red-700">Past date</span>}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-900">{order.client}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-900">{order.truck || '-'}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-900">{order.team || '-'}</td>
-                      <td className="px-4 py-3"><StatusBadge status={order.status} variant="job-order-status" /></td>
+                      <td className="px-3 py-2 text-slate-900">{order.client}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-900">{order.truck || '-'}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-900">{order.team || '-'}</td>
+                      <td className="px-3 py-2"><StatusBadge status={order.status} variant="job-order-status" /></td>
                     </tr>
                   );
                 })}

@@ -11,16 +11,17 @@ table thead th {
 }
 
 /*
- * Compact tables (spec bms/0017): every data table gets a 44px header and 64px rows.
+ * Compact tables (spec bms/0017, tightened in spec bms/0024): every data table gets a 40px header
+ * and rows of at least 48px, with 8px / 12px cell padding (see StandardTable's shared classes).
  * Row height on a <tr> is a minimum, so a row with more content still grows to fit.
  * Date-picker calendars and the small "requested change" table in a modal keep their own sizing.
  */
 table:not(.submission-change-table) thead tr {
-  height: 44px;
+  height: 40px;
 }
 
 table:not(.submission-change-table) tbody tr {
-  height: 64px;
+  height: 48px;
 }
 
 .date-picker-calendar table tr,
@@ -37,7 +38,7 @@ table.rdp-month_grid tr {
 
 .approval-data-table thead th {
   background-color: #0b0f4a !important;
-  padding: 0.625rem 1rem;
+  padding: 0.5rem 0.75rem;
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -47,7 +48,7 @@ table.rdp-month_grid tr {
 
 .approval-data-table tbody td {
   border-bottom: 1px solid #dde4ef;
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 0.75rem;
   vertical-align: middle;
   font-size: 0.875rem;
   line-height: 1.375rem;

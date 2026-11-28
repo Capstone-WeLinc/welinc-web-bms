@@ -189,22 +189,22 @@ export default function CsDashboard() {
               <thead className="bg-[#1a1f6e]">
                 <tr>
                   {['BOOKING NO.', 'CLIENT', 'SERVICE DATE', 'AMOUNT', 'STATUS'].map(column => (
-                    <th key={column} className="whitespace-nowrap px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-white">{column}</th>
+                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">{column}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={5} className="px-4 py-12 text-center text-slate-400">Loading...</td></tr>
+                  <tr><td colSpan={5} className="px-3 py-12 text-center text-slate-400">Loading...</td></tr>
                 ) : view.latest.length === 0 ? (
-                  <tr><td colSpan={5} className="px-4 py-12 text-center text-slate-500">No bookings received yet.</td></tr>
+                  <tr><td colSpan={5} className="px-3 py-12 text-center text-slate-500">No bookings received yet.</td></tr>
                 ) : view.latest.map(booking => (
                   <tr key={booking.id} className="transition-colors hover:bg-slate-50">
-                    <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-slate-900">{booking.bookingNo || '-'}</td>
-                    <td className="px-4 py-3 text-slate-900">{booking.client}</td>
-                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-900">{serviceDate(booking) ? formatJobOrderDate(serviceDate(booking)) : '-'}</td>
-                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-900">{formatBookingAmount(booking.amount)}</td>
-                    <td className="px-4 py-3"><StatusBadge status={normalizeBookingStatus(booking.status)} size="xs" variant="outline" /></td>
+                    <td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums text-slate-900">{booking.bookingNo || '-'}</td>
+                    <td className="px-3 py-2 text-slate-900">{booking.client}</td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-900">{serviceDate(booking) ? formatJobOrderDate(serviceDate(booking)) : '-'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-900">{formatBookingAmount(booking.amount)}</td>
+                    <td className="px-3 py-2"><StatusBadge status={normalizeBookingStatus(booking.status)} size="xs" variant="outline" /></td>
                   </tr>
                 ))}
               </tbody>

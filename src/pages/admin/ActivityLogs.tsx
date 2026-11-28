@@ -118,15 +118,15 @@ export default function ActivityLogs() {
             <table className="w-full min-w-[900px] table-auto text-sm">
               <thead>
                 <tr className="bg-[#1a1f6e]">
-                  {headings.map(heading => <th key={heading} scope="col" className="whitespace-nowrap px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-white">{heading}</th>)}
+                  {headings.map(heading => <th key={heading} scope="col" className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">{heading}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading && visible.length === 0 ? (
-                  <tr><td colSpan={headings.length} className="px-4 py-14 text-center text-sm text-slate-500">Loading activity...</td></tr>
+                  <tr><td colSpan={headings.length} className="px-3 py-14 text-center text-sm text-slate-500">Loading activity...</td></tr>
                 ) : visible.length === 0 ? (
                   <tr>
-                    <td colSpan={headings.length} className="px-4 py-16 text-center">
+                    <td colSpan={headings.length} className="px-3 py-16 text-center">
                       <SquareActivity className="mx-auto mb-2 h-8 w-8 text-slate-400" aria-hidden="true" />
                       <p className="text-sm font-semibold text-slate-800">No activity found</p>
                       <p className="mt-1 text-sm text-slate-500">{hasFilters ? 'Try a different search, filter or date range.' : 'Activity will appear here as people use BMS.'}</p>
@@ -134,14 +134,14 @@ export default function ActivityLogs() {
                   </tr>
                 ) : visible.map(row => (
                   <tr key={row.id} className="transition-colors hover:bg-slate-50/70">
-                    <td className="max-w-[260px] px-4 py-3 align-middle">
+                    <td className="max-w-[260px] px-3 py-2 align-middle">
                       <p className="truncate font-semibold text-slate-800">{row.userName || 'Unknown user'}</p>
                       {row.email && <p className="truncate text-xs text-slate-500">{row.email}</p>}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 align-middle text-slate-800">{row.tag}</td>
-                    <td className="px-4 py-3 align-middle text-slate-800">{row.action}</td>
-                    <td className="whitespace-nowrap px-4 py-3 align-middle text-slate-800">{isValidDate(row.createdAt) ? manilaDate(row.createdAt) : '-'}</td>
-                    <td className="whitespace-nowrap px-4 py-3 align-middle tabular-nums text-slate-800">{isValidDate(row.createdAt) ? manilaTime(row.createdAt) : '-'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 align-middle text-slate-800">{row.tag}</td>
+                    <td className="px-3 py-2 align-middle text-slate-800">{row.action}</td>
+                    <td className="whitespace-nowrap px-3 py-2 align-middle text-slate-800">{isValidDate(row.createdAt) ? manilaDate(row.createdAt) : '-'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 align-middle tabular-nums text-slate-800">{isValidDate(row.createdAt) ? manilaTime(row.createdAt) : '-'}</td>
                   </tr>
                 ))}
               </tbody>

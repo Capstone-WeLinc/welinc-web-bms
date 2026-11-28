@@ -1744,7 +1744,7 @@ function DailyReportLayout({
                 </tr>
               ))}
               {todayBookings.length === 0 && (
-                <tr><td colSpan={6} className="border-b border-[#dde4ef] px-4 py-8 text-center text-sm text-[#70747c]">
+                <tr><td colSpan={6} className="border-b border-[#dde4ef] px-3 py-8 text-center text-sm text-[#70747c]">
                   {bookingLoadError ? 'Booking data could not be loaded.' : 'No bookings scheduled today.'}
                 </td></tr>
               )}
