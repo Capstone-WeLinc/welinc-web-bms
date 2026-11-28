@@ -351,8 +351,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* Main content, under the top bar with the breadcrumb and the notification bell */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-auto">
+      {/* Main content, under the top bar with the breadcrumb and the notification bell.
+          `relative` keeps absolutely positioned content (e.g. screen-reader-only text) inside this
+          scroll area; without it such text escaped to the window and added a second scroll bar (spec bms/0024). */}
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-auto">
         <Navbar />
         <div className="flex-1 p-6">
           {children}

@@ -390,7 +390,7 @@ export default function CsDailySales() {
                 ].map((col) => (
                   <th
                     key={col}
-                    className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-white"
+                    className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white"
                   >
                     {col}
                   </th>
@@ -400,13 +400,13 @@ export default function CsDailySales() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-slate-400">
+                  <td colSpan={10} className="px-3 py-12 text-center text-slate-400">
                     Loading daily sales reports...
                   </td>
                 </tr>
               ) : paginatedRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-slate-400">
+                  <td colSpan={10} className="px-3 py-12 text-center text-slate-400">
                     No daily sales records yet. Verified Post-Service records will appear here.
                   </td>
                 </tr>
@@ -418,15 +418,15 @@ export default function CsDailySales() {
                     return (
                       <tr key={row.key} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
                         <td className={cell}>{row.date}</td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-3 py-2">
                           <p className="font-semibold text-slate-900 dark:text-white">{row.clientName}</p>
                           <p className="text-sm text-slate-500 dark:text-slate-400">{row.bookingNo || '-'}</p>
                         </td>
-                        <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap">{peso(row.amount)}</td>
+                        <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">{peso(row.amount)}</td>
                         {METHODS.map(methodCell)}
                         <td className={cell}>{row.kind === 'ready' && !row.method ? <span className="text-amber-700">Method needed</span> : '-'}</td>
                         <td className={cell}>{row.reference}</td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-3 py-2">
                           {row.kind === 'ready' ? (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -453,35 +453,35 @@ export default function CsDailySales() {
                     key={row.key}
                     className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
                   >
-                    <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">
                       {entry.date}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2">
                       <p className="font-semibold text-slate-900 dark:text-white">{entry.clientName}</p>
                       <p className="text-sm text-slate-500 dark:text-slate-400">{entry.bookingNo || '-'}</p>
                     </td>
-                    <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                    <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                       {entry.amount}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">
                       {toNumber(entry.cashPayment) !== 0 ? entry.cashPayment : '-'}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">
                       {toNumber(entry.bdoPayment) !== 0 ? entry.bdoPayment : '-'}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">
                       {toNumber(entry.gcashPayment) !== 0 ? entry.gcashPayment : '-'}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">
                       {toNumber(entry.xenditPayment) !== 0 ? entry.xenditPayment : '-'}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">
                       {entry.dateOfPayment}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">
                       {entry.traceNo}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button

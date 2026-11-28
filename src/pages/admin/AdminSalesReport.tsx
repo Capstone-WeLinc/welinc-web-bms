@@ -630,7 +630,7 @@ export default function AdminSalesReport() {
                   ].map((col) => (
                     <th
                       key={col}
-                      className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap"
+                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap"
                     >
                       {col}
                     </th>
@@ -640,7 +640,7 @@ export default function AdminSalesReport() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {loading ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-12 text-center text-slate-400">
+                    <td colSpan={9} className="px-3 py-12 text-center text-slate-400">
                       Loading yearly sales reports...
                     </td>
                   </tr>
@@ -651,47 +651,47 @@ export default function AdminSalesReport() {
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-900/40 transition-colors"
                     >
                       {/* DATE / MONTH */}
-                      <td className="px-4 py-2.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap text-sm">
+                      <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap text-sm">
                         {row.monthName}
                       </td>
 
                       {/* INHOUSE */}
-                      <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm font-medium">
+                      <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm font-medium">
                         {row.inHouse}
                       </td>
 
                       {/* SUBCONTRACT */}
-                      <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm font-medium">
+                      <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm font-medium">
                         {row.subcontract}
                       </td>
 
                       {/* CASH */}
-                      <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                      <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                         {row.cash !== 0 ? formatPeso(row.cash) : '-'}
                       </td>
 
                       {/* BDO */}
-                      <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                      <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                         {row.bdo !== 0 ? formatPeso(row.bdo) : '-'}
                       </td>
 
                       {/* GCASH */}
-                      <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                      <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                         {row.gcash !== 0 ? formatPeso(row.gcash) : '-'}
                       </td>
 
                       {/* XENDIT */}
-                      <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                      <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                         {row.xendit !== 0 ? formatPeso(row.xendit) : '-'}
                       </td>
 
                       {/* TOTAL SALES */}
-                      <td className="px-4 py-2.5 font-bold text-slate-900 dark:text-white whitespace-nowrap text-sm">
+                      <td className="px-3 py-2 font-bold text-slate-900 dark:text-white whitespace-nowrap text-sm">
                         {row.totalSales !== 0 ? formatPeso(row.totalSales) : '-'}
                       </td>
 
                       {/* ACTION */}
-                      <td className="px-4 py-2.5 whitespace-nowrap">
+                      <td className="px-3 py-2 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setViewMonth(row)}
@@ -712,7 +712,7 @@ export default function AdminSalesReport() {
               <thead className="bg-[#1a1f6e]">
                 <tr>
                   {['DATE', 'INHOUSE', 'SUBCONTRACT', 'CASH', 'BDO', 'GCASH', 'XENDIT', 'TOTAL SALES', 'ACTION'].map((col) => (
-                    <th key={col} className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap">
+                    <th key={col} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap">
                       {col}
                     </th>
                   ))}
@@ -720,25 +720,25 @@ export default function AdminSalesReport() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {loading ? (
-                  <tr><td colSpan={9} className="px-4 py-12 text-center text-slate-400">Loading sales reports...</td></tr>
+                  <tr><td colSpan={9} className="px-3 py-12 text-center text-slate-400">Loading sales reports...</td></tr>
                 ) : paginatedPeriodRows.length === 0 ? (
-                  <tr><td colSpan={9} className="px-4 py-12 text-center text-slate-400">No sales reports found for the selected period.</td></tr>
+                  <tr><td colSpan={9} className="px-3 py-12 text-center text-slate-400">No sales reports found for the selected period.</td></tr>
                 ) : (
                   <>
                     {paginatedPeriodRows.map((row) => (
                       <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-900/40 transition-colors">
-                        <td className="px-4 py-2.5 text-sm font-semibold text-slate-900 dark:text-white">
+                        <td className="px-3 py-2 text-sm font-semibold text-slate-900 dark:text-white">
                           <p>{row.label}</p>
                           {row.subLabel && <p className="mt-0.5 text-sm font-normal text-slate-500">{row.subLabel}</p>}
                         </td>
-                        <td className="px-4 py-2.5 text-sm text-slate-900 dark:text-slate-300">{row.inHouse}</td>
-                        <td className="px-4 py-2.5 text-sm text-slate-900 dark:text-slate-300">{row.subcontract}</td>
-                        <td className="px-4 py-2.5 text-sm text-slate-900 dark:text-slate-300">{row.cash ? formatPeso(row.cash) : '-'}</td>
-                        <td className="px-4 py-2.5 text-sm text-slate-900 dark:text-slate-300">{row.bdo ? formatPeso(row.bdo) : '-'}</td>
-                        <td className="px-4 py-2.5 text-sm text-slate-900 dark:text-slate-300">{row.gcash ? formatPeso(row.gcash) : '-'}</td>
-                        <td className="px-4 py-2.5 text-sm text-slate-900 dark:text-slate-300">{row.xendit ? formatPeso(row.xendit) : '-'}</td>
-                        <td className="px-4 py-2.5 text-sm font-bold text-slate-900 dark:text-white">{row.totalSales ? formatPeso(row.totalSales) : '-'}</td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-3 py-2 text-sm text-slate-900 dark:text-slate-300">{row.inHouse}</td>
+                        <td className="px-3 py-2 text-sm text-slate-900 dark:text-slate-300">{row.subcontract}</td>
+                        <td className="px-3 py-2 text-sm text-slate-900 dark:text-slate-300">{row.cash ? formatPeso(row.cash) : '-'}</td>
+                        <td className="px-3 py-2 text-sm text-slate-900 dark:text-slate-300">{row.bdo ? formatPeso(row.bdo) : '-'}</td>
+                        <td className="px-3 py-2 text-sm text-slate-900 dark:text-slate-300">{row.gcash ? formatPeso(row.gcash) : '-'}</td>
+                        <td className="px-3 py-2 text-sm text-slate-900 dark:text-slate-300">{row.xendit ? formatPeso(row.xendit) : '-'}</td>
+                        <td className="px-3 py-2 text-sm font-bold text-slate-900 dark:text-white">{row.totalSales ? formatPeso(row.totalSales) : '-'}</td>
+                        <td className="px-3 py-2">
                           <button type="button" disabled={!row.entries[0]} onClick={() => setViewEntry(row.entries[0] ?? null)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:hover:bg-slate-700 dark:hover:text-white" title="View Sales Details">
                             <Eye className="h-4 w-4" />
                           </button>
@@ -746,14 +746,14 @@ export default function AdminSalesReport() {
                       </tr>
                     ))}
                     <tr className="border-t-2 border-slate-300 bg-slate-200/80 font-bold text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white">
-                      <td className="px-4 py-2.5 text-sm">{appliedPeriod} Total</td>
-                      <td className="px-4 py-2.5 text-sm">{summaryStats.inHouse}</td>
-                      <td className="px-4 py-2.5 text-sm">{summaryStats.subcontracted}</td>
-                      <td className="px-4 py-2.5 text-sm">{formatAmountField(summaryStats.cash)}</td>
-                      <td className="px-4 py-2.5 text-sm">{formatAmountField(summaryStats.bdo)}</td>
-                      <td className="px-4 py-2.5 text-sm">{formatAmountField(summaryStats.gcash)}</td>
-                      <td className="px-4 py-2.5 text-sm">{formatAmountField(summaryStats.xendit)}</td>
-                      <td className="px-4 py-2.5 text-sm">{formatAmountField(summaryStats.totalSales)}</td>
+                      <td className="px-3 py-2 text-sm">{appliedPeriod} Total</td>
+                      <td className="px-3 py-2 text-sm">{summaryStats.inHouse}</td>
+                      <td className="px-3 py-2 text-sm">{summaryStats.subcontracted}</td>
+                      <td className="px-3 py-2 text-sm">{formatAmountField(summaryStats.cash)}</td>
+                      <td className="px-3 py-2 text-sm">{formatAmountField(summaryStats.bdo)}</td>
+                      <td className="px-3 py-2 text-sm">{formatAmountField(summaryStats.gcash)}</td>
+                      <td className="px-3 py-2 text-sm">{formatAmountField(summaryStats.xendit)}</td>
+                      <td className="px-3 py-2 text-sm">{formatAmountField(summaryStats.totalSales)}</td>
                       <td />
                     </tr>
                   </>
@@ -779,7 +779,7 @@ export default function AdminSalesReport() {
                   ].map((col) => (
                     <th
                       key={col}
-                      className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap"
+                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap"
                     >
                       {col}
                     </th>
@@ -789,13 +789,13 @@ export default function AdminSalesReport() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {loading ? (
                   <tr>
-                    <td colSpan={10} className="px-4 py-12 text-center text-slate-400">
+                    <td colSpan={10} className="px-3 py-12 text-center text-slate-400">
                       Loading sales reports...
                     </td>
                   </tr>
                 ) : paginatedEntries.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="px-4 py-12 text-center text-slate-400">
+                    <td colSpan={10} className="px-3 py-12 text-center text-slate-400">
                       No sales reports found for the selected period.
                     </td>
                   </tr>
@@ -807,12 +807,12 @@ export default function AdminSalesReport() {
                         className="hover:bg-slate-50/80 dark:hover:bg-slate-900/40 transition-colors"
                       >
                         {/* DATE */}
-                        <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                        <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                           {entry.date}
                         </td>
 
                         {/* CLIENT */}
-                        <td className="px-4 py-2.5 whitespace-nowrap">
+                        <td className="px-3 py-2 whitespace-nowrap">
                           <p className="font-bold text-slate-900 dark:text-white text-sm">
                             {entry.clientName}
                           </p>
@@ -822,42 +822,42 @@ export default function AdminSalesReport() {
                         </td>
 
                         {/* AMOUNT */}
-                        <td className="px-4 py-2.5 font-bold text-slate-900 dark:text-white whitespace-nowrap text-sm">
+                        <td className="px-3 py-2 font-bold text-slate-900 dark:text-white whitespace-nowrap text-sm">
                           {formatAmountField(entry.amount || entry.totalDailySales)}
                         </td>
 
                         {/* CASH */}
-                        <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                        <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                           {formatAmountField(entry.cashPayment)}
                         </td>
 
                         {/* BDO */}
-                        <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                        <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                           {formatAmountField(entry.bdoPayment)}
                         </td>
 
                         {/* GCASH */}
-                        <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                        <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                           {formatAmountField(entry.gcashPayment)}
                         </td>
 
                         {/* XENDIT */}
-                        <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                        <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                           {formatAmountField(entry.xenditPayment)}
                         </td>
 
                         {/* DATE OF PAYMENT */}
-                        <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                        <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                           {entry.dateOfPayment || entry.date}
                         </td>
 
                         {/* INVOICE NO. */}
-                        <td className="px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
+                        <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap text-sm">
                           {entry.traceNo}
                         </td>
 
                         {/* ACTION */}
-                        <td className="px-4 py-2.5 whitespace-nowrap">
+                        <td className="px-3 py-2 whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => setViewEntry(entry)}

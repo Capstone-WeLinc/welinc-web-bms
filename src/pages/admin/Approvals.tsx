@@ -174,26 +174,26 @@ export default function Approvals() {
     // History rows open only from their View icon, so the row itself isn't clickable there.
     return <tr key={itemKey(item)} onClick={hasCheckbox ? () => void toggleRow(item) : undefined} aria-selected={hasCheckbox ? open : undefined}
       className={`border-b border-slate-100 transition-colors last:border-b-0 ${hasCheckbox ? 'cursor-pointer' : ''} ${open ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
-      {hasCheckbox && <td className="w-12 px-4 py-3 align-middle" onClick={(event) => event.stopPropagation()}>
+      {hasCheckbox && <td className="w-12 px-3 py-2 align-middle" onClick={(event) => event.stopPropagation()}>
         <input type="checkbox" checked={open} onChange={() => void toggleRow(item)} aria-label={`${open ? 'Close' : 'Open'} ${item.bookingNo}`}
           className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-blue-600" />
       </td>}
-      <td className="px-4 py-3 align-middle">
+      <td className="px-3 py-2 align-middle">
         <div className="min-w-0">
           <p className="font-semibold text-slate-900">{item.bookingNo}</p>
           <p className="max-w-[220px] truncate text-xs text-slate-500" title={item.summary}>{item.type === 'crew' ? shortDetails(item) : item.client}</p>
         </div>
       </td>
-      <td className="whitespace-nowrap px-4 py-3 align-middle"><span className={`inline-flex items-center rounded-full px-3.5 py-1 text-sm font-bold ${style.pill}`}>{typeText(item)}</span></td>
-      <td className="px-4 py-3 align-middle">
+      <td className="whitespace-nowrap px-3 py-2 align-middle"><span className={`inline-flex items-center rounded-full px-3.5 py-1 text-sm font-bold ${style.pill}`}>{typeText(item)}</span></td>
+      <td className="px-3 py-2 align-middle">
         <div className="min-w-0"><p className="truncate text-sm font-medium text-slate-800">{item.submittedByName ?? 'Unknown user'}</p><p className="truncate text-xs text-slate-500">{item.submittedByRole ?? ''}</p></div>
       </td>
-      <td className="whitespace-nowrap px-4 py-3 align-middle tabular-nums text-slate-800">{item.amount === null ? '-' : peso.format(item.amount)}</td>
+      <td className="whitespace-nowrap px-3 py-2 align-middle tabular-nums text-slate-800">{item.amount === null ? '-' : peso.format(item.amount)}</td>
       {view === 'history'
-        ? <td className="whitespace-nowrap px-4 py-3 align-middle"><p className="text-slate-800">{manilaDate(item.decidedAt)}</p><p className="text-xs text-slate-500">{item.decidedByName ? `by ${item.decidedByName}` : ''}</p></td>
-        : <td className="whitespace-nowrap px-4 py-3 align-middle"><p className="text-slate-800">{manilaDate(due.dueAt.toISOString())}</p><p className={`text-xs font-medium ${due.tone}`}>{due.label}</p></td>}
-      <td className="px-4 py-3 align-middle"><span title={view === 'history' ? item.decisionReason ?? undefined : undefined}><ApprovalStatusBadge status={item.status} /></span></td>
-      {view === 'history' && <td className="w-px whitespace-nowrap px-4 py-3 align-middle">
+        ? <td className="whitespace-nowrap px-3 py-2 align-middle"><p className="text-slate-800">{manilaDate(item.decidedAt)}</p><p className="text-xs text-slate-500">{item.decidedByName ? `by ${item.decidedByName}` : ''}</p></td>
+        : <td className="whitespace-nowrap px-3 py-2 align-middle"><p className="text-slate-800">{manilaDate(due.dueAt.toISOString())}</p><p className={`text-xs font-medium ${due.tone}`}>{due.label}</p></td>}
+      <td className="px-3 py-2 align-middle"><span title={view === 'history' ? item.decisionReason ?? undefined : undefined}><ApprovalStatusBadge status={item.status} /></span></td>
+      {view === 'history' && <td className="w-px whitespace-nowrap px-3 py-2 align-middle">
         <button type="button" onClick={() => void toggleRow(item)} aria-label={`View details of ${item.bookingNo}`} title="View details"
           className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/20">
           <Eye size={16} aria-hidden="true" />
@@ -242,10 +242,10 @@ export default function Approvals() {
         </div>
         {error ? <div className="flex min-h-64 flex-col items-center justify-center px-5 text-center"><ShieldAlert className="mb-2 h-8 w-8 text-amber-600" /><p className="text-sm font-medium text-slate-800">Approvals could not be loaded.</p><button onClick={() => void load()} className="mt-3 rounded-lg bg-[#030848] px-4 py-2 text-sm font-medium text-white">Retry</button></div> : <div className="overflow-x-auto"><table className="w-full min-w-[860px] table-auto text-sm">
           <thead><tr className="border-b border-slate-200 bg-white">
-            {hasCheckbox && <th className="w-12 px-4 py-3"><span className="sr-only">Open</span></th>}
-            {headings.map((heading) => <th key={heading} className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold text-slate-600">{heading}</th>)}
+            {hasCheckbox && <th className="w-12 px-3 py-2"><span className="sr-only">Open</span></th>}
+            {headings.map((heading) => <th key={heading} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-slate-600">{heading}</th>)}
           </tr></thead>
-          <tbody>{loading ? <tr><td colSpan={columnCount} className="px-4 py-14 text-center text-sm text-slate-500">Loading approvals...</td></tr> : items.length === 0 ? <tr><td colSpan={columnCount} className="px-4 py-16 text-center">{view === 'history' ? <History className="mx-auto mb-2 h-8 w-8 text-slate-400" /> : <CheckCheck className="mx-auto mb-2 h-8 w-8 text-emerald-600" />}<p className="text-sm font-semibold text-slate-800">{emptyTitle}</p><p className="mt-1 text-sm text-slate-500">{emptyText}</p></td></tr> : items.map(row)}</tbody>
+          <tbody>{loading ? <tr><td colSpan={columnCount} className="px-3 py-14 text-center text-sm text-slate-500">Loading approvals...</td></tr> : items.length === 0 ? <tr><td colSpan={columnCount} className="px-3 py-16 text-center">{view === 'history' ? <History className="mx-auto mb-2 h-8 w-8 text-slate-400" /> : <CheckCheck className="mx-auto mb-2 h-8 w-8 text-emerald-600" />}<p className="text-sm font-semibold text-slate-800">{emptyTitle}</p><p className="mt-1 text-sm text-slate-500">{emptyText}</p></td></tr> : items.map(row)}</tbody>
         </table></div>}
         {!error && <TablePagination page={page} totalPages={totalPages} totalItems={total} pageSize={limit} onPageChange={setPage} onPageSizeChange={(size) => { setLimit(size); setPage(1); }} />}
       </div>

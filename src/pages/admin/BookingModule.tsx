@@ -182,27 +182,27 @@ export default function Bookings() {
             <thead>
               <tr className="bg-[#1a1f6e]">
                 {['Booking No.', 'Client', 'Service', 'Date', 'Amount', 'Status', 'Actions'].map(h => (
-                  <th key={h} className={`px-4 py-2.5 text-xs font-semibold text-white uppercase tracking-wide ${['Booking No.', 'Date', 'Amount', 'Actions'].includes(h) ? 'w-px whitespace-nowrap' : h === 'Service' ? 'whitespace-nowrap' : ''} ${h === 'Amount' ? 'text-right' : 'text-left'}`}>{h}</th>
+                  <th key={h} className={`px-3 py-2 text-xs font-semibold text-white uppercase tracking-wide ${['Booking No.', 'Date', 'Amount', 'Actions'].includes(h) ? 'w-px whitespace-nowrap' : h === 'Service' ? 'whitespace-nowrap' : ''} ${h === 'Amount' ? 'text-right' : 'text-left'}`}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {paginated.map(b => (
                 <tr key={b.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="w-px whitespace-nowrap px-4 py-2.5 pr-6 align-middle">
+                  <td className="w-px whitespace-nowrap px-3 py-2 pr-6 align-middle">
                     <span className="whitespace-nowrap text-sm font-medium tabular-nums text-slate-900">{b.bookingNo ?? '-'}</span>
                   </td>
-                  <td className="px-4 py-2.5 align-middle">
+                  <td className="px-3 py-2 align-middle">
                     <p className="truncate text-sm font-medium leading-tight text-slate-900">{b.client}</p>
                     <p className="max-w-[360px] truncate text-sm leading-tight text-slate-500" title={b.address ?? b.deliveryAddress ?? b.pickupAddress ?? '?'}>{b.address ?? b.deliveryAddress ?? b.pickupAddress ?? '?'}</p>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 align-middle text-sm text-slate-900">{b.service}</td>
-                  <td className="w-px whitespace-nowrap px-4 py-2.5 align-middle text-sm text-slate-900 tabular-nums">{b.date}</td>
-                  <td className="w-px whitespace-nowrap px-4 py-2.5 align-middle text-right text-sm font-medium text-slate-900 tabular-nums">{formatBookingAmount(b.amount)}</td>
-                  <td className="px-4 py-2.5 align-middle text-sm">
+                  <td className="whitespace-nowrap px-3 py-2 align-middle text-sm text-slate-900">{b.service}</td>
+                  <td className="w-px whitespace-nowrap px-3 py-2 align-middle text-sm text-slate-900 tabular-nums">{b.date}</td>
+                  <td className="w-px whitespace-nowrap px-3 py-2 align-middle text-right text-sm font-medium text-slate-900 tabular-nums">{formatBookingAmount(b.amount)}</td>
+                  <td className="px-3 py-2 align-middle text-sm">
                     <StatusBadge status={normalizeBookingStatus(b.status)} size="xs" variant="outline" />
                   </td>
-                  <td className="w-px whitespace-nowrap px-4 py-2.5 align-middle text-sm">
+                  <td className="w-px whitespace-nowrap px-3 py-2 align-middle text-sm">
                     {/* Admin only views bookings here (spec bms/0021); one action, so no ⋮ menu (spec bms/0016) */}
                     <button type="button" onClick={() => setViewBooking(b)} aria-label={`View ${b.bookingNo ?? 'booking'}`} title="View" className={SINGLE_ACTION_CLASS}>
                       <Eye className="h-4 w-4" aria-hidden="true" />
@@ -212,7 +212,7 @@ export default function Bookings() {
               ))}
               {paginated.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-slate-400">No bookings found</td>
+                  <td colSpan={7} className="px-3 py-12 text-center text-slate-400">No bookings found</td>
                 </tr>
               )}
             </tbody>

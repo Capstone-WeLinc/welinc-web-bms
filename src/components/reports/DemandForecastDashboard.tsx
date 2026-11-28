@@ -41,7 +41,7 @@ export default function DemandForecastDashboard({
   const [tab, setTab] = useState<ForecastTabId>('demand');
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  // The AI interpretation is loaded once per forecast; the Forecast Summary and AI Insights tabs both use it.
+  // The AI interpretation is loaded once per forecast; the AI Insights tab and the PDF/CSV export use it.
   useEffect(() => {
     if (forecast?.demand && !ai && !aiLoading && !aiError) onLoadAi();
   }, [forecast, ai, aiLoading, aiError, onLoadAi]);
@@ -100,7 +100,7 @@ export default function DemandForecastDashboard({
         ? <StartCard horizon={horizon} options={options} onHorizonChange={onHorizonChange} onGenerate={onRefresh} loading={loading} />
         : !forecast.demand
           ? <EmptyState height="min-h-[260px]" text={<>No forecast is available: {forecast.method.fallbackReason ?? 'there are no bookings in the selected history.'} Widen the date range or clear the service and vehicle filters.</>} />
-          : tab === 'demand' ? <DemandForecastTab data={forecast} ai={ai} aiLoading={aiLoading} />
+          : tab === 'demand' ? <DemandForecastTab data={forecast} />
             : tab === 'services' ? <ServiceDemandTab data={forecast} />
               : tab === 'resources' ? <ResourcePlanningTab data={forecast} />
                 : <AiInsightsTab data={forecast} ai={ai} loading={aiLoading} />}

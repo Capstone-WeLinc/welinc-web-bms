@@ -27,14 +27,15 @@ export function Panel({ title, subtitle, action, className = '', children, icon:
   </article>;
 }
 
-/** KPI tile: the same shared KPICard (dashboard-compact) that the Admin Dashboard uses. */
+/**
+ * KPI tile: the same shared KPICard (dashboard-compact) that the Admin Dashboard uses, with the same
+ * behaviour as on every other BMS page: it lifts slightly with a bigger shadow on hover (spec bms/0024).
+ */
 export function StatCard({ label, value, description, icon, accent, muted = false, tone }: {
   label: string; value: string; description?: ReactNode; icon: IconType; accent: string; muted?: boolean; tone?: 'positive' | 'negative' | 'warning';
 }) {
   const valueClassName = muted ? 'text-slate-400' : tone === 'positive' ? 'text-emerald-700' : tone === 'negative' ? 'text-red-700' : tone === 'warning' ? 'text-amber-700' : undefined;
-  return <KPICard variant="dashboard-compact" label={label} value={value} icon={icon} iconColor={accent} description={description} valueClassName={valueClassName}
-    // The shared card lifts on hover; the forecast keeps its cards still (important modifiers win over the shared classes).
-    className="hover:!translate-y-0 hover:!shadow-sm" />;
+  return <KPICard variant="dashboard-compact" label={label} value={value} icon={icon} iconColor={accent} description={description} valueClassName={valueClassName} />;
 }
 
 export function EmptyState({ text, height = 'min-h-[180px]' }: { text: ReactNode; height?: string }) {
@@ -105,8 +106,8 @@ export function DataTable({ caption, columns, rows }: { caption: string; columns
     <div className="mt-2 max-h-64 overflow-auto rounded-lg border border-slate-200 bg-white">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{caption}</caption>
-        <thead className="sticky top-0 bg-slate-50 text-slate-600"><tr>{columns.map((column) => <th key={column.key} scope="col" className={`px-4 py-2.5 text-xs font-semibold ${column.align === 'right' ? 'text-right' : ''}`}>{column.label}</th>)}</tr></thead>
-        <tbody className="divide-y divide-slate-100">{rows.map((row, index) => <tr key={index}>{columns.map((column) => <td key={column.key} className={`px-4 py-3 text-slate-700 ${column.align === 'right' ? 'text-right tabular-nums' : ''}`}>{row[column.key]}</td>)}</tr>)}</tbody>
+        <thead className="sticky top-0 bg-slate-50 text-slate-600"><tr>{columns.map((column) => <th key={column.key} scope="col" className={`px-3 py-2 text-xs font-semibold ${column.align === 'right' ? 'text-right' : ''}`}>{column.label}</th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100">{rows.map((row, index) => <tr key={index}>{columns.map((column) => <td key={column.key} className={`px-3 py-2 text-slate-700 ${column.align === 'right' ? 'text-right tabular-nums' : ''}`}>{row[column.key]}</td>)}</tr>)}</tbody>
       </table>
     </div>
   </details>;

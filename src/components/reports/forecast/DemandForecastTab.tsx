@@ -1,10 +1,17 @@
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CalendarDays, Gauge, Lightbulb, ShieldCheck, Target } from 'lucide-react';
-import type { AiInsightsResponse, ForecastDashboard } from './types';
-import { LegendDot, Panel, StatCard } from './shared';
-import { ACTUAL_COLOR, FORECAST_COLOR, axisTick, formatRange, gridStroke, num, pct, tooltipStyle } from './format';
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CalendarDays, Gauge, ShieldCheck, Target } from 'lucide-react';
+import type { ForecastDashboard } from './types';
+import { EmptyState, LegendDot, Panel, StatCard } from './shared';
+import { ACTUAL_COLOR, CHART_BOX, FORECAST_COLOR, axisTick, formatRange, gridStroke, num, pct, tooltipStyle } from './format';
+import { bookedProgress, dailyAriaLabel, dailyRows, dayLabel, dayTickInterval, peakDates, type BookedProgress, type DailyForecastPoint, type DailyRow } from './dailyForecast.logic';
 
-export default function DemandForecastTab({ data, ai, aiLoading }: { data: ForecastDashboard; ai: AiInsightsResponse | null; aiLoading: boolean }) {
+/** Day-by-Day Forecast colours (spec bms/0024): booked work in the Actual blue, the rest in the Forecast gold. */
+const BOOKED_COLOR = ACTUAL_COLOR;
+const BOOKED_PEAK_COLOR = '#1a1f6e';
+const EXPECTED_COLOR = '#ecd393';
+const EXPECTED_PEAK_COLOR = FORECAST_COLOR;
+
+export default function DemandForecastTab({ data }: { data: ForecastDashboard }) {
   const demand = data.demand!;
   const backtest = data.evaluation.backtest;
   const change = demand.previousPeriod.changePct;
@@ -21,12 +28,9 @@ export default function DemandForecastTab({ data, ai, aiLoading }: { data: Forec
     : demand.peakPattern ? `~${num(demand.peakPattern.bookings)} each · weeks are even` : 'No peak in the forecast';
 
   const trendLabel = change === null ? 'N/A' : change >= 10 ? 'Increasing' : change <= -10 ? 'Decreasing' : 'Stable';
-
-  // The AI's own reading when it is available; otherwise the first rule-based insight.
-  const aiReady = ai?.status === 'ok' && ai.insights;
-  const insightText = aiReady
-    ? (ai!.insights!.summary || ai!.insights!.keyInsights[0]?.detail || '')
-    : (data.systemInsights.keyInsights[0]?.detail ?? demand.summary);
+  const previousDays = demand.previousPeriod.days;
+  // "Mon, Nov 30 · ~1.5": the single day with the most expected bookings (a peak of 0 is no peak).
+  const busiestDay = demand.peakDay && demand.peakDay.bookings > 0 ? `${dayLabel(demand.peakDay.date, true)} · ~${num(demand.peakDay.bookings)}` : 'N/A';
 
   return <div className="space-y-5">
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -61,26 +65,116 @@ export default function DemandForecastTab({ data, ai, aiLoading }: { data: Forec
         </div>
       </Panel>
 
+      {/* Spec bms/0024 part 3: the AI Insight box is gone (the AI Insights tab has it); four rows were added. */}
       <Panel title="Forecast Summary">
         <dl className="divide-y divide-slate-100 text-sm">
           <Row label="Total Forecasted Bookings" value={num(demand.totalForecast)} />
-          <Row label={`vs. Previous ${demand.previousPeriod.days} Days`} value={change === null ? 'N/A' : pct(change, true)} />
+          <Row label="Average per Day" value={num(demand.dailyAverage)} />
+          <Row label="Busiest Day" value={busiestDay} />
+          <Row label={`Previous ${previousDays} Days (Actual)`} value={num(demand.previousPeriod.actual)} />
+          <Row label={`vs. Previous ${previousDays} Days`} value={change === null ? 'N/A' : pct(change, true)} />
+          <Row label="Usual Daily Average" value={num(demand.demandLevel?.historicalDailyAverage)} />
           <Row label="Most Active Service" value={data.services.mostDemanded ?? 'N/A'} />
           <Row label="Expected Demand Trend" value={trendLabel} />
         </dl>
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
-          <p className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Lightbulb size={16} className="text-[#d4a72c]" aria-hidden="true" />{aiReady || aiLoading ? 'AI Insight' : 'Insight'}</p>
-          {aiLoading && !aiReady
-            ? <div className="mt-2 space-y-1.5" aria-hidden="true"><div className="h-2.5 w-full animate-pulse rounded bg-amber-100" /><div className="h-2.5 w-2/3 animate-pulse rounded bg-amber-100" /></div>
-            : <ul className="mt-2 space-y-1.5">
-              {splitSentences(insightText).map((sentence, index) => <li key={index} className="flex gap-2 text-xs leading-5 text-slate-700">
-                <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#d4a72c]" aria-hidden="true" />
-                <span>{emphasizeNumbers(sentence)}</span>
-              </li>)}
-            </ul>}
-        </div>
       </Panel>
     </div>
+
+    <DailySection daily={demand.daily} peaks={peakDates(demand)} start={data.params.forecastStart} end={data.params.forecastEnd}
+      progress={bookedProgress(demand.totalForecast, demand.alreadyBooked)} />
+  </div>;
+}
+
+/**
+ * Spec bms/0024: Booking Progress on the left (one column) and the Day-by-Day Forecast on the right
+ * (two columns), mirroring the row above. Stacked on narrow screens, Booking Progress first.
+ * Without a daily forecast there is nothing to show progress against, so the chart panel's empty
+ * state takes the full width.
+ */
+function DailySection({ daily, peaks, start, end, progress }: { daily: DailyForecastPoint[]; peaks: Set<string>; start: string; end: string; progress: BookedProgress | null }) {
+  const rows = dailyRows(daily, peaks);
+  const showProgress = progress !== null && rows.length > 0;
+  return <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-3">
+    {showProgress && <BookingProgressPanel progress={progress} start={start} end={end} />}
+    <DailyForecastPanel rows={rows} start={start} end={end} className={showProgress ? 'xl:col-span-2' : 'xl:col-span-3'} />
+  </div>;
+}
+
+/** Day-by-Day Forecast (spec bms/0024): each day's expected bookings, split into already booked and still expected. */
+function DailyForecastPanel({ rows, start, end, className }: { rows: DailyRow[]; start: string; end: string; className: string }) {
+  const hasPeak = rows.some((row) => row.peak);
+  return <Panel title="Day-by-Day Forecast" className={className}
+    subtitle={`Expected bookings for each day, ${formatRange(start, end)}. The blue part is already booked.`}
+    action={<div className="flex flex-wrap gap-4">
+      <LegendDot color={BOOKED_COLOR} label="Already booked" />
+      <LegendDot color={EXPECTED_COLOR} label="Still expected" />
+      {hasPeak && <LegendDot color={EXPECTED_PEAK_COLOR} label="Peak day" />}
+    </div>}>
+    {rows.length === 0
+      ? <EmptyState text="No daily forecast: there is no booking history to learn from yet." />
+      : <div className={CHART_BOX} role="img" aria-label={dailyAriaLabel(rows)} data-testid="daily-forecast-chart">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} margin={{ top: 16, right: 16, bottom: 4, left: -16 }} barCategoryGap="20%">
+            <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="label" tick={axisTick} tickLine={false} interval={dayTickInterval(rows.length)} />
+            <YAxis allowDecimals={false} tick={axisTick} tickLine={false} axisLine={false} />
+            <Tooltip cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }} content={<DailyTooltip />} />
+            <Bar dataKey="booked" name="Already booked" stackId="day" isAnimationActive={false}>
+              {rows.map((row) => <Cell key={row.date} fill={row.peak ? BOOKED_PEAK_COLOR : BOOKED_COLOR} />)}
+            </Bar>
+            <Bar dataKey="stillExpected" name="Still expected" stackId="day" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+              {rows.map((row) => <Cell key={row.date} fill={row.peak ? EXPECTED_PEAK_COLOR : EXPECTED_COLOR} />)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>}
+  </Panel>;
+}
+
+/**
+ * Booking Progress (spec bms/0024, part 2): how much of the period's forecast is already booked.
+ * A big percentage and one bar (the Day-by-Day chart's blue / gold), then the three figures as rows,
+ * with the chart's legend colours.
+ */
+function BookingProgressPanel({ progress, start, end }: { progress: BookedProgress; start: string; end: string }) {
+  const allBooked = progress.stillToCome === 0;
+  return <Panel title="Booking Progress" subtitle={formatRange(start, end)}>
+    <section aria-label="Expected bookings already booked" data-testid="booked-progress" className="flex flex-1 flex-col">
+      <p className="flex items-baseline gap-2">
+        <span className="text-4xl font-bold leading-none text-[#0b0f4a]">{progress.percent}%</span>
+        <span className="text-sm text-slate-600">of expected bookings already booked</span>
+      </p>
+      <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full" style={{ backgroundColor: EXPECTED_COLOR }}
+        role="progressbar" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.booked} aria-valuetext={progress.text}>
+        <div className="h-full" style={{ width: `${progress.percent}%`, backgroundColor: BOOKED_COLOR }} />
+      </div>
+      <dl className="mt-5 divide-y divide-slate-100 text-sm">
+        <ProgressRow color={BOOKED_COLOR} label="Already booked" value={String(progress.booked)} />
+        <ProgressRow color={EXPECTED_COLOR} label="Still to come" value={allBooked ? '0 · all booked' : `~${progress.stillToCome}`} />
+        <ProgressRow label="Expected in this period" value={String(progress.total)} strong />
+      </dl>
+    </section>
+  </Panel>;
+}
+
+function ProgressRow({ color, label, value, strong = false }: { color?: string; label: string; value: string; strong?: boolean }) {
+  return <div className="flex items-center justify-between gap-3 py-3">
+    <dt className="flex items-center gap-2 text-slate-600">
+      {color ? <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" /> : <span className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />}
+      {label}
+    </dt>
+    <dd className={strong ? 'font-bold text-[#0b0f4a]' : 'font-semibold text-slate-900'}>{value}</dd>
+  </div>;
+}
+
+function DailyTooltip({ active, payload }: { active?: boolean; payload?: { payload: DailyRow }[] }) {
+  const row = payload?.[0]?.payload;
+  if (!active || !row) return null;
+  return <div style={tooltipStyle} className="bg-white px-3 py-2">
+    <p className="font-semibold text-slate-900">{row.fullLabel}{row.peak ? ' · Peak day' : ''}</p>
+    <p>Expected: <strong>{num(row.forecast)}</strong></p>
+    <p>Already booked: <strong>{num(row.booked)}</strong></p>
+    <p>Still expected: <strong>{num(row.stillExpected)}</strong></p>
   </div>;
 }
 
@@ -90,17 +184,4 @@ function Row({ label, value }: { label: string; value: string }) {
     <dt className="text-right text-slate-600">{label}</dt>
     <dd className="text-left text-slate-900">{value}</dd>
   </div>;
-}
-
-/** One sentence per point. Splits after ". ", "! " or "? " before a capital, so decimals like "2.8" stay intact. */
-function splitSentences(text: string): string[] {
-  return text.split(/(?<=[.!?])\s+(?=[A-Z])/).map((part) => part.trim()).filter(Boolean);
-}
-
-/** Bold the figures (counts, decimals, percentages) so the key numbers stand out. */
-function emphasizeNumbers(sentence: string): React.ReactNode[] {
-  // Years ("2026") are context, not figures, so they stay plain.
-  return sentence.split(/(\d[\d,]*(?:\.\d+)?%?)/).map((part, index) => (index % 2 === 1 && !/^20\d\d$/.test(part)
-    ? <strong key={index} className="font-semibold text-[#0b0f4a]">{part}</strong>
-    : part));
 }

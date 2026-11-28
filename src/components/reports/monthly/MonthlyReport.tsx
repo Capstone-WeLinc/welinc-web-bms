@@ -354,7 +354,7 @@ function MonthTable({ months, today, salesUnavailable, totals }: { months: Month
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-600">No months in the selected range.</td></tr>
+              <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-slate-600">No months in the selected range.</td></tr>
             ) : paged.map((row) => (
               <tr key={row.key} className={tableRowClasses}>
                 <td className={`${tableCellClasses} whitespace-nowrap font-semibold text-[#0f1352]`}>{row.label}</td>

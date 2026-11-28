@@ -380,13 +380,13 @@ export default function PostService() {
           <table key={filter} className="w-full text-sm">
             <thead className="bg-[#1a1f6e] text-white">
               <tr>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Booking No.</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Client</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Service Date</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Payment</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Amount Paid</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Status</th>
-                <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide">Actions</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Booking No.</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Client</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Service Date</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Payment</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Amount Paid</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Status</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -394,19 +394,19 @@ export default function PostService() {
                 const statusLabel = b.issueReported ? 'Issue Reported' : b.postServiceStatus || 'Pending Review';
                 return (
                   <tr key={`${filter}-${b.bookingId || b.id}`} className="hover:bg-slate-50">
-                    <td className="px-4 py-2.5 font-medium text-slate-800">{b.bookingNo || '-'}</td>
-                    <td className="px-4 py-2.5 text-slate-900">{b.client}</td>
-                    <td className="px-4 py-2.5 text-slate-500">{formatDate(b.date)}</td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2 font-medium text-slate-800">{b.bookingNo || '-'}</td>
+                    <td className="px-3 py-2 text-slate-900">{b.client}</td>
+                    <td className="px-3 py-2 text-slate-500">{formatDate(b.date)}</td>
+                    <td className="px-3 py-2">
                       {b.paymentStatus ? <StatusBadge status={b.paymentStatus} size="xs" variant="outline" /> : '-'}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-900">
+                    <td className="px-3 py-2 text-slate-900">
                       {b.amountPaid !== null && b.amountPaid !== undefined ? formatPeso(b.amountPaid) : '-'}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2">
                       <StatusBadge status={statusLabel} size="xs" variant="outline" />
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600">
@@ -425,7 +425,7 @@ export default function PostService() {
               })}
               {!paginated.length && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={8} className="px-3 py-8 text-center text-slate-500">
                     No post-service records found.
                   </td>
                 </tr>

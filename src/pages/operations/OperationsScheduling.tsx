@@ -247,7 +247,7 @@ export default function OperationsScheduling() {
               <thead className="bg-[#1a1f6e]">
                 <tr>
                   {['BOOKING NO.', 'CLIENT', 'SERVICE DATE', 'TRUCK', 'TEAM', 'PICKUP ADDRESS', 'DELIVERY ADDRESS', 'BRANCH', 'DELIVERY TYPE', 'STATUS', 'ACTIONS'].map((col) => (
-                    <th key={col} className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-white">
+                    <th key={col} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">
                       {col}
                     </th>
                   ))}
@@ -255,9 +255,9 @@ export default function OperationsScheduling() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {loading ? (
-                  <tr><td colSpan={11} className="px-4 py-12 text-center text-slate-400">Loading...</td></tr>
+                  <tr><td colSpan={11} className="px-3 py-12 text-center text-slate-400">Loading...</td></tr>
                 ) : paginated.length === 0 ? (
-                  <tr><td colSpan={11} className="px-4 py-12 text-center text-slate-400">No schedules found.</td></tr>
+                  <tr><td colSpan={11} className="px-3 py-12 text-center text-slate-400">No schedules found.</td></tr>
                 ) : (
                   paginated.map((s) => {
                     const booking = bookings.find((b) => b.bookingId === s.bookingId || b.id === s.bookingId);
@@ -266,15 +266,15 @@ export default function OperationsScheduling() {
                     const team = s.team || (driver ? driver.fullName : null);
                     return (
                       <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                        <td className="min-w-[190px] pr-6 px-4 py-2.5 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{s.bookingNo ?? booking?.bookingNo ?? '-'}</td>
-                        <td className="min-w-[160px] px-4 py-2.5 text-sm font-semibold text-slate-900">{s.client}</td>
-                        <td className="min-w-[110px] px-4 py-2.5 text-sm text-slate-900 tabular-nums whitespace-nowrap">{s.date}</td>
-                        <td className={`min-w-[110px] px-4 py-2.5 text-sm whitespace-nowrap ${truck ? 'text-slate-700' : 'text-slate-500'}`}>{truck || 'Not assigned'}</td>
-                        <td className={`min-w-[110px] px-4 py-2.5 text-sm whitespace-nowrap ${team ? 'text-slate-700' : 'text-slate-500'}`}>{team || 'Not assigned'}</td>
-                        <td className="max-w-[200px] px-4 py-2.5 text-sm text-slate-900" title={s.origin}><span className="block max-w-[200px] truncate">{s.origin}</span></td>
-                        <td className="max-w-[200px] px-4 py-2.5 text-sm text-slate-900" title={s.destination}><span className="block max-w-[200px] truncate">{s.destination}</span></td>
-                        <td className={`px-4 py-2.5 text-sm whitespace-nowrap ${s.garage ? 'text-slate-700' : 'text-slate-500'}`}>{s.garage || '-'}</td>
-                        <td className="px-4 py-2.5">
+                        <td className="min-w-[190px] pr-6 px-3 py-2 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{s.bookingNo ?? booking?.bookingNo ?? '-'}</td>
+                        <td className="min-w-[160px] px-3 py-2 text-sm font-semibold text-slate-900">{s.client}</td>
+                        <td className="min-w-[110px] px-3 py-2 text-sm text-slate-900 tabular-nums whitespace-nowrap">{s.date}</td>
+                        <td className={`min-w-[110px] px-3 py-2 text-sm whitespace-nowrap ${truck ? 'text-slate-700' : 'text-slate-500'}`}>{truck || 'Not assigned'}</td>
+                        <td className={`min-w-[110px] px-3 py-2 text-sm whitespace-nowrap ${team ? 'text-slate-700' : 'text-slate-500'}`}>{team || 'Not assigned'}</td>
+                        <td className="max-w-[200px] px-3 py-2 text-sm text-slate-900" title={s.origin}><span className="block max-w-[200px] truncate">{s.origin}</span></td>
+                        <td className="max-w-[200px] px-3 py-2 text-sm text-slate-900" title={s.destination}><span className="block max-w-[200px] truncate">{s.destination}</span></td>
+                        <td className={`px-3 py-2 text-sm whitespace-nowrap ${s.garage ? 'text-slate-700' : 'text-slate-500'}`}>{s.garage || '-'}</td>
+                        <td className="px-3 py-2">
                           {s.deliveryType ? (
                             <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-medium ${
                               s.deliveryType === 'Inhouse' ? 'bg-indigo-100 text-indigo-700' : 'bg-blue-100 text-blue-700'
@@ -285,7 +285,7 @@ export default function OperationsScheduling() {
                             <span className="text-sm text-slate-500">-</span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-3 py-2">
                           <StatusBadge status={s.status} />
                           {crewConflicts.some((item) => item.bookingUuid === s.id) && (
                             <span title={crewConflicts.filter((item) => item.bookingUuid === s.id).map((item) => `${item.crewName} is on ${item.kind === 'EMERGENCY' ? 'emergency leave' : 'leave'}`).join('\n')}
@@ -294,7 +294,7 @@ export default function OperationsScheduling() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-3 py-2">
                           <div className="flex items-center justify-center">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>

@@ -1,20 +1,12 @@
+import { Fragment } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, CheckCircle2, CircleHelp, HardHat, Lightbulb, RotateCcw, Truck, UserRound, Wrench } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleHelp, HardHat, Truck, UserRound } from 'lucide-react';
 import type { ForecastDashboard, ResourceKey } from './types';
 import { EmptyState, LegendDot, Panel, StatCard } from './shared';
 import { CHART_BOX, RESOURCE_COLORS, axisTick, formatDate, formatRange, gridStroke, num, tooltipStyle } from './format';
+import { LEVEL_LABELS, TIGHT_FROM_PCT, calendarDate, capacityRows, labelEvery, weekdayLetter, type CapacityLevel } from './capacityCalendar.logic';
 
 const ICONS = { trucks: Truck, drivers: UserRound, helpers: HardHat } as const;
-
-type RecKind = ForecastDashboard['resources']['recommendations'][number]['kind'] | 'general';
-/** How each kind of recommendation looks: urgent ones stand out, "all clear" is calm. */
-const REC_STYLE: Record<RecKind, { label: string; Icon: typeof Truck; border: string; iconBg: string; tag: string }> = {
-  shortage: { label: 'Urgent', Icon: AlertTriangle, border: 'border-red-500', iconBg: 'bg-red-100 text-red-600', tag: 'bg-red-100 text-red-700' },
-  maintenance: { label: 'Maintenance', Icon: Wrench, border: 'border-amber-500', iconBg: 'bg-amber-100 text-amber-700', tag: 'bg-amber-100 text-amber-800' },
-  return: { label: 'Follow up', Icon: RotateCcw, border: 'border-blue-500', iconBg: 'bg-blue-100 text-blue-700', tag: 'bg-blue-100 text-blue-800' },
-  coverage: { label: 'All clear', Icon: CheckCircle2, border: 'border-emerald-500', iconBg: 'bg-emerald-100 text-emerald-700', tag: 'bg-emerald-100 text-emerald-800' },
-  general: { label: 'Suggestion', Icon: Lightbulb, border: 'border-[#1a1f6e]', iconBg: 'bg-[#1a1f6e]/10 text-[#1a1f6e]', tag: 'bg-[#1a1f6e]/10 text-[#1a1f6e]' },
-};
 
 export default function ResourcePlanningTab({ data }: { data: ForecastDashboard }) {
   const plan = data.resources;
@@ -23,12 +15,6 @@ export default function ResourcePlanningTab({ data }: { data: ForecastDashboard 
   const byKey = Object.fromEntries(plan.resources.map((r) => [r.key, r])) as Partial<Record<ResourceKey, (typeof plan.resources)[number]>>;
   const shortages = plan.resources.filter((r) => r.shortage > 0);
   const unknown = !known || !hasAvailability;
-  // Every recommendation the planner found (shortages first, then maintenance and
-  // returns; "coverage" only when nothing needs action). Fall back to the system
-  // insight only when the planner had nothing to say (e.g. availability unknown).
-  const recommendations: { kind: RecKind; text: string }[] = plan.recommendations.length
-    ? plan.recommendations.map((r) => ({ kind: r.kind, text: r.text }))
-    : data.systemInsights.recommendedActions.slice(0, 1).map((a) => ({ kind: 'general' as const, text: a.action }));
 
   const kpi = (key: ResourceKey, label: string) => {
     const r = byKey[key];
@@ -88,21 +74,67 @@ export default function ResourcePlanningTab({ data }: { data: ForecastDashboard 
         </Panel>
       </div>
 
-      {recommendations.length > 0 && <Panel title={recommendations.length === 1 ? 'Recommendation' : 'Recommendations'}
-        action={<span className="inline-flex items-center gap-1.5 text-sm text-slate-600"><Lightbulb size={18} className="text-[#d4a72c]" aria-hidden="true" />{recommendations.length} {recommendations.length === 1 ? 'item' : 'items'}</span>}>
-        <ul className={`grid grid-cols-1 gap-3 ${recommendations.length > 1 ? 'lg:grid-cols-2' : ''}`}>
-          {recommendations.map((rec, index) => {
-            const style = REC_STYLE[rec.kind];
-            return <li key={`${index}-${rec.text}`} className={`flex items-start gap-3 rounded-xl border-l-4 bg-slate-50/70 p-4 ${style.border}`}>
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${style.iconBg}`}><style.Icon size={18} aria-hidden="true" /></span>
-              <div className="min-w-0 flex-1">
-                <span className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${style.tag}`}>{style.label}</span>
-                <p className="mt-1.5 text-sm leading-6 text-slate-700">{rec.text}</p>
-              </div>
-            </li>;
-          })}
-        </ul>
-      </Panel>}
+      <CapacityCalendarPanel daily={plan.daily} />
     </>}
   </div>;
+}
+
+/** Capacity Calendar colours: light → dark as a day fills up, so the levels differ in lightness as well as hue. */
+const LEVEL_COLORS: Record<CapacityLevel, string> = { none: '#e2e8f0', ok: '#86efac', tight: '#f59e0b', short: '#dc2626' };
+
+/**
+ * Capacity Calendar (spec bms/0024, part 9): every day of the forecast period, per resource,
+ * coloured by how much of what's usable is needed: OK, Tight (70–100%), Short (more than usable).
+ */
+function CapacityCalendarPanel({ daily }: { daily: ForecastDashboard['resources']['daily'] }) {
+  const rows = capacityRows(daily);
+  const dates = rows?.[0]?.cells.map((cell) => cell.date) ?? [];
+  const every = labelEvery(dates.length);
+  const showWeekdays = dates.length <= 31;
+  // Label column, then one column per day: at least 12px each, so 90 days scroll inside the panel instead of shrinking to slivers.
+  const columns = { gridTemplateColumns: `minmax(7.5rem, auto) repeat(${dates.length}, minmax(12px, 1fr))` };
+  return <Panel title="Capacity Calendar" subtitle="How full each day is for trucks, drivers and helpers. Hover a day for the figures."
+    action={<div className="flex flex-wrap gap-3">
+      {(['ok', 'tight', 'short', 'none'] as CapacityLevel[]).map((level) => <span key={level} className="inline-flex items-center gap-1.5 text-sm text-slate-600">
+        <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: LEVEL_COLORS[level] }} aria-hidden="true" />
+        {LEVEL_LABELS[level]}{level === 'tight' ? ` (${TIGHT_FROM_PCT}–100%)` : ''}
+      </span>)}
+    </div>}>
+    {!rows
+      ? <EmptyState height="min-h-[120px]" text="Fleet and crew availability isn't known for this period, so days can't be rated." />
+      : <>
+        <div className="overflow-x-auto pb-1" aria-hidden="true" data-testid="capacity-calendar">
+          <div className="grid min-w-full gap-[3px]" style={columns}>
+            <div />
+            {dates.map((date, index) => <div key={date} className="relative h-4 text-[11px] leading-4 text-slate-500">
+              {index % every === 0 && <span className="absolute left-0 whitespace-nowrap">{calendarDate(date)}</span>}
+            </div>)}
+            {showWeekdays && <>
+              <div />
+              {dates.map((date) => <div key={date} className="text-center text-[10px] leading-4 text-slate-400">{weekdayLetter(date)}</div>)}
+            </>}
+            {rows.map((row) => {
+              const Icon = ICONS[row.key];
+              return <Fragment key={row.key}>
+                <div className="flex items-center gap-2 pr-3">
+                  <Icon size={16} className="shrink-0" style={{ color: RESOURCE_COLORS[row.key] }} aria-hidden="true" />
+                  <div className="min-w-0 leading-tight">
+                    <p className="text-sm font-medium text-slate-800">{row.label}</p>
+                    <p className={`whitespace-nowrap text-xs ${row.short ? 'font-semibold text-red-700' : row.tight ? 'text-amber-700' : 'text-slate-500'}`}>{row.summary}</p>
+                  </div>
+                </div>
+                {row.cells.map((cell) => <div key={cell.date} title={cell.text} className="h-8 rounded-[3px]" style={{ backgroundColor: LEVEL_COLORS[cell.level] }} />)}
+              </Fragment>;
+            })}
+          </div>
+        </div>
+        {/* The colours are hidden from screen readers; this says the same in words. */}
+        <ul className="sr-only">
+          {rows.map((row) => {
+            const flagged = row.cells.filter((cell) => cell.level === 'short' || cell.level === 'tight');
+            return <li key={row.key}>{row.label}: {row.summary}{flagged.length ? `. ${flagged.map((cell) => cell.text).join('; ')}.` : '.'}</li>;
+          })}
+        </ul>
+      </>}
+  </Panel>;
 }
