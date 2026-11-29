@@ -3,12 +3,13 @@ import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import PageHeader from '../../components/pageheader/Pageheader';
 import CardPagination from '../../components/ui/CardPagination';
 import { type ReactNode, useEffect, useState } from 'react';
-import { AlertCircle, BusFront, CalendarDays, CheckCircle2, Contact, Eye, MapPinned, Search, Truck, User, UserCheck, UserRoundX, Users } from 'lucide-react';
+import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Contact, Eye, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX, Users } from 'lucide-react';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { api } from '../../lib/api';
 import { formatPhoneLocal } from '../../lib/phone';
 import type { CrewStatus, Driver, Helper, Vehicle, VehicleStatus } from '../../lib/types';
 import { Dialog, DialogContent } from '../../components/ui/Dialog';
+import { FRESH_FLEET, filterOptions, fleetUpdatedLabel, readAvailability, type FleetSource } from '../../lib/fleet-source';
 
 type ActiveTab = 'vehicles' | 'drivers' | 'helpers';
 
@@ -156,6 +157,12 @@ function getDisplayVehicleStatus(vehicle: Vehicle): DisplayVehicleStatus {
   return 'Available';
 }
 
+type RawVehicle = Partial<Omit<VehicleAvailabilityRecord, 'status'>> & { status?: string };
+type AvailabilityAnswer = RawVehicle[] | { vehicles?: RawVehicle[]; fleet?: FleetSource };
+// `include=fleet` adds whether the list is VMMS's latest answer or the last copy (spec bms/0026)
+const AVAILABILITY_URL = '/bms/config/vehicles/availability?include=fleet';
+const vehicleType = (vehicle: VehicleAvailabilityRecord) => vehicle.truckTypeId || vehicle.type || '';
+
 export default function VehicleAvailability() {
   const [vehicles, setVehicles] = useState<VehicleAvailabilityRecord[]>([]);
   const [vehiclesLoading, setVehiclesLoading] = useState(true);
@@ -166,6 +173,9 @@ export default function VehicleAvailability() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('vehicles');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [garageFilter, setGarageFilter] = useState<string>('All');
+  const [typeFilter, setTypeFilter] = useState<string>('All');
+  const [fleet, setFleet] = useState<FleetSource>(FRESH_FLEET);
   const [page, setPage] = useState(1);
 
   const [viewVehicle, setViewVehicle] = useState<VehicleAvailabilityRecord | null>(null);
@@ -177,9 +187,12 @@ export default function VehicleAvailability() {
 
     setVehiclesLoading(true);
     setVehiclesError(false);
-    api.get<Array<Partial<Omit<VehicleAvailabilityRecord, 'status'>> & {status?:string}>>('/bms/config/vehicles/availability')
+    api.get<AvailabilityAnswer>(AVAILABILITY_URL)
       .then((response) => {
-        if (mounted) setVehicles((response.data ?? []).map(normalizeVehicle));
+        if (!mounted) return;
+        const answer = readAvailability(response.data, normalizeVehicle);
+        setVehicles(answer.vehicles);
+        setFleet(answer.fleet);
       })
       .catch((error) => {
         console.error('Failed to load vehicle availability', error);
@@ -219,7 +232,11 @@ export default function VehicleAvailability() {
       if (document.visibilityState !== 'visible') return;
       api.get<ApiCrew[]>('/bms/config/drivers').then((response) => { if (response.data.length > 0) setDrivers(response.data.map(normalizeDriver)); }).catch(() => undefined);
       api.get<Helper[]>('/bms/config/helpers').then((response) => setHelpers((response.data ?? []).map(normalizeHelper))).catch(() => undefined);
-      api.get<Array<Partial<Omit<VehicleAvailabilityRecord, 'status'>> & {status?:string}>>('/bms/config/vehicles/availability').then((response) => setVehicles((response.data ?? []).map(normalizeVehicle))).catch(() => undefined);
+      api.get<AvailabilityAnswer>(AVAILABILITY_URL).then((response) => {
+        const answer = readAvailability(response.data, normalizeVehicle);
+        setVehicles(answer.vehicles);
+        setFleet(answer.fleet);
+      }).catch(() => undefined);
     };
     const timer = window.setInterval(refresh, 60000);
     window.addEventListener('focus', refresh);
@@ -249,8 +266,12 @@ export default function VehicleAvailability() {
       vehicle.garage || '',
     ].some(value => String(value || '').toLowerCase().includes(query));
     const matchesStatus = statusFilter === 'All' || displayStatus === statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesGarage = garageFilter === 'All' || (vehicle.garage || '').trim() === garageFilter;
+    const matchesType = typeFilter === 'All' || vehicleType(vehicle).trim() === typeFilter;
+    return matchesSearch && matchesStatus && matchesGarage && matchesType;
   });
+  const garageOptions = filterOptions(vehicles.map(vehicle => vehicle.garage));
+  const typeOptions = filterOptions(vehicles.map(vehicleType));
 
   const filteredDrivers = drivers.filter((driver) => {
     const query = search.toLowerCase();
@@ -283,12 +304,14 @@ export default function VehicleAvailability() {
   // A new tab, search or filter starts again from the first page.
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, activeTab]);
+  }, [search, statusFilter, garageFilter, typeFilter, activeTab]);
 
   function handleTabChange(tab: ActiveTab) {
     setActiveTab(tab);
     setSearch('');
     setStatusFilter('All');
+    setGarageFilter('All');
+    setTypeFilter('All');
   }
 
   return (
@@ -318,9 +341,26 @@ export default function VehicleAvailability() {
               className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-[#0a0f2e]/20"
             />
           </label>
-          <StatusFilter options={activeFilters as string[]} value={statusFilter} onChange={setStatusFilter} />
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-end lg:w-auto">
+            {activeTab === 'vehicles' && <>
+              <StatusFilter options={garageOptions} value={garageFilter} onChange={setGarageFilter} allLabel="All Garages" ariaLabel="Filter by garage" />
+              <StatusFilter options={typeOptions} value={typeFilter} onChange={setTypeFilter} allLabel="All Truck Types" ariaLabel="Filter by truck type" />
+            </>}
+            <StatusFilter options={activeFilters as string[]} value={statusFilter} onChange={setStatusFilter} />
+          </div>
         </div>
       </section>
+
+      {/* VMMS is offline: the list is the last copy, and assigning waits for VMMS (spec bms/0026) */}
+      {activeTab === 'vehicles' && fleet.offline && !vehiclesLoading && !vehiclesError && (
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>
+            <span className="font-semibold">VMMS offline{fleet.updatedAt ? `, last updated ${fleetUpdatedLabel(fleet.updatedAt)}` : ''}.</span>{' '}
+            Truck statuses may be out of date. Trucks can't be assigned until VMMS is back.
+          </p>
+        </div>
+      )}
 
       {/* Availability table */}
       <div>
@@ -473,7 +513,7 @@ function VehicleGrid({
   vehicles: VehicleAvailabilityRecord[];
   onView: (vehicle: VehicleAvailabilityRecord) => void;
 }) {
-  if (!vehicles.length) return <EmptyCards message="No vehicles found. Try another status or search term." />;
+  if (!vehicles.length) return <EmptyCards message="No vehicles found. Try another filter or search term." />;
   return (
     <div className={CARD_GRID}>
       {vehicles.map(vehicle => {
@@ -669,6 +709,11 @@ function VehicleDetails({ vehicle, onClose }: { vehicle: VehicleAvailabilityReco
               <VehicleStat label="Capacity" value={capacity} />
               <VehicleStat label="Required helpers" value={helperCount} />
             </div>
+            {/* BMS never edits trucks: VMMS owns them (spec bms/0026) */}
+            <p className="mt-3 flex items-start gap-2 rounded-lg bg-[#eef0fa] px-3 py-2 text-xs text-[#1a1f6e]">
+              <Info className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span><span className="font-semibold">Managed in VMMS.</span> The plate, model, capacity, garage and status are changed in VMMS.</span>
+            </p>
           </section>
 
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
