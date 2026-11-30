@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CalendarClock, CalendarDays, CalendarOff, CalendarX2, Siren, ClipboardCheck, ClipboardList, FilePlus2, FileSearch, FileText, IdCard, RotateCcw, Truck, UsersRound, Wallet } from 'lucide-react';
+import * as Popover from '@radix-ui/react-popover';
+import * as Dialog from '@radix-ui/react-dialog';
+import { Bell, BellRing, CheckCheck, TriangleAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../../contexts/AppContext';
 import { api } from '../../lib/api';
 
 /**
- * The bell (spec bms/0021). The backend writes a notification when something happens and keeps who
- * has read it, so read state follows the person to any browser. This only shows them: it asks
- * GET /notifications every 15 seconds while the tab is visible, and on focus.
+ * The bell (spec bms/0021), laid out like the VRMS bell (spec bms/0027 section 3, after VRMS spec 0031): a 40px
+ * round button with a navy count badge, and a panel that drops from it (a full height sheet below
+ * 640px) with Unread and All, an unread dot per row, and Mark all read.
+ *
+ * The backend writes a notification when something happens and keeps who has read it, so read state
+ * follows the person to any browser. This only shows them: it asks GET /notifications every 15
+ * seconds while the tab is visible, and on focus. That list is the newest 40, so Unread and All
+ * and "Show more" work on it here in the browser.
  */
 type Notification = {
   id: string;
@@ -21,90 +27,119 @@ type Notification = {
   read: boolean;
 };
 type NotificationPage = { items: Notification[]; unread: number };
+type Filter = 'unread' | 'all';
 
 const REFRESH_MS = 15_000;
+const PAGE_SIZE = 20;
 
-function formatTime(value: string) {
+// VRMS's design tokens (welinc-web-vrms/src/index.css), so the panel matches without loading its theme.
+const T = {
+  foreground: 'text-[#0f172a]',
+  muted: 'text-[#5b6779]',
+  mutedStrong: 'text-[#475569]',
+  primary: 'text-[#1a1f6e]',
+  accentHover: 'hover:bg-[#eef1f6]',
+  divider: 'border-[#eef1f6]',
+  ring: 'outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]',
+  pop: 'shadow-[0_0_0_1px_rgba(15,20,69,0.08),0_12px_32px_rgba(15,20,69,0.18)]',
+  dialog: 'shadow-[0_0_0_1px_rgba(15,20,69,0.08),0_24px_60px_rgba(15,20,69,0.24)]',
+  segment: 'shadow-[0_0_0_1px_rgba(15,20,69,0.12),0_1px_2px_rgba(15,20,69,0.1)]',
+};
+const BUTTON_BASE = `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 ${T.ring} focus-visible:ring-offset-2`;
+const GHOST_BUTTON = `${BUTTON_BASE} ${T.foreground} ${T.accentHover} has-[>svg]:px-2.5`;
+const OUTLINE_BUTTON = `${BUTTON_BASE} border border-[#e2e8f0] bg-white ${T.foreground} ${T.accentHover}`;
+
+/** VRMS's wording: "just now", "5 minutes ago", "2 days ago", then the date after a week. */
+function formatRelativeTime(value: string, now = Date.now()) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  const elapsed = Math.max(0, Date.now() - date.getTime());
-  const minutes = Math.floor(elapsed / 60000);
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes}m ago`;
+  const minutes = Math.floor((now - date.getTime()) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return minutes === 1 ? '1 minute ago' : `${minutes} minutes ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.floor(days / 365)}y ago`;
+  if (days < 7) return days === 1 ? '1 day ago' : `${days} days ago`;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-const NOTIFICATION_TONES = {
-  red: { tile: 'bg-red-50 text-red-600', dot: 'bg-red-500' },
-  indigo: { tile: 'bg-indigo-50 text-indigo-600', dot: 'bg-indigo-500' },
-  violet: { tile: 'bg-violet-50 text-violet-600', dot: 'bg-violet-500' },
-  emerald: { tile: 'bg-emerald-50 text-emerald-600', dot: 'bg-emerald-500' },
-  orange: { tile: 'bg-orange-50 text-orange-600', dot: 'bg-orange-500' },
-  sky: { tile: 'bg-sky-50 text-sky-600', dot: 'bg-sky-500' },
-  teal: { tile: 'bg-teal-50 text-teal-600', dot: 'bg-teal-500' },
-  blue: { tile: 'bg-blue-50 text-blue-600', dot: 'bg-blue-500' },
-  amber: { tile: 'bg-amber-50 text-amber-600', dot: 'bg-amber-500' },
-  slate: { tile: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' },
-};
-
-// Checked in order, so the more specific subjects come first ("Booking cancel needs review" is a cancellation, not a generic review).
-const NOTIFICATION_KINDS: { match: string[]; icon: typeof Bell; tone: keyof typeof NOTIFICATION_TONES }[] = [
-  { match: ['conflict'], icon: CalendarX2, tone: 'red' },
-  { match: ['emergency'], icon: Siren, tone: 'red' },
-  { match: ['crew', 'leave'], icon: CalendarOff, tone: 'violet' },
-  { match: ['cancel'], icon: CalendarX2, tone: 'red' },
-  { match: ['reschedule'], icon: CalendarClock, tone: 'indigo' },
-  { match: ['refund'], icon: RotateCcw, tone: 'violet' },
-  { match: ['collection', 'payment'], icon: Wallet, tone: 'emerald' },
-  { match: ['license'], icon: IdCard, tone: 'orange' },
-  { match: ['team assignment', 'driver', 'helper'], icon: UsersRound, tone: 'orange' },
-  { match: ['job order'], icon: Truck, tone: 'sky' },
-  { match: ['post-service', 'post service'], icon: ClipboardCheck, tone: 'teal' },
-  { match: ['submission'], icon: ClipboardList, tone: 'blue' },
-  { match: ['schedule'], icon: CalendarDays, tone: 'indigo' },
-  { match: ['new booking', 'received', 'created'], icon: FilePlus2, tone: 'blue' },
-  { match: ['needs review', 'approval', 'verify'], icon: FileSearch, tone: 'amber' },
-  { match: ['booking'], icon: FileText, tone: 'blue' },
-];
-
-/** The icon for each kind the backend sends; anything else falls back to the title's words. */
-const KIND_STYLES: Record<string, { icon: typeof Bell; tone: keyof typeof NOTIFICATION_TONES }> = {
-  'booking.received': { icon: FilePlus2, tone: 'blue' },
-  'booking.needs_assignment': { icon: UsersRound, tone: 'orange' },
-  'booking.cancelled': { icon: CalendarX2, tone: 'red' },
-  'welinc.change_blocked': { icon: FileSearch, tone: 'amber' },
-  'joborder.ready': { icon: Truck, tone: 'sky' },
-  'crew.conflict': { icon: CalendarX2, tone: 'red' },
-  'postservice.ready': { icon: ClipboardCheck, tone: 'teal' },
-};
-
-/** Picks an icon and colour that match what the notification is about. */
-function notificationStyle(kind: string, title: string) {
-  const known = KIND_STYLES[kind];
-  if (known) return { icon: known.icon, ...NOTIFICATION_TONES[known.tone] };
-  const value = title.toLowerCase();
-  const match = NOTIFICATION_KINDS.find(entry => entry.match.some(word => value.includes(word)));
-  return { icon: match?.icon ?? Bell, ...NOTIFICATION_TONES[match?.tone ?? 'slate'] };
+function useWide() {
+  const query = '(min-width: 640px)';
+  const [wide, setWide] = useState(() => typeof window === 'undefined' || window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const onChange = () => setWide(list.matches);
+    list.addEventListener('change', onChange);
+    return () => list.removeEventListener('change', onChange);
+  }, []);
+  return wide;
 }
 
+function LoadingRows() {
+  return (
+    <ul aria-hidden="true" className="flex flex-col">
+      {[0, 1, 2].map((n) => (
+        <li key={n} className={`flex gap-3 border-b ${T.divider} px-4 py-3 last:border-b-0`}>
+          <span className="mt-2 size-2 animate-pulse rounded-full bg-[#f1f5f9]" />
+          <span className="flex flex-1 flex-col gap-2">
+            <span className="h-6 w-40 animate-pulse rounded-md bg-[#f1f5f9]" />
+            <span className="h-4 w-56 animate-pulse rounded-md bg-[#f1f5f9]" />
+            <span className="h-4 w-full animate-pulse rounded-md bg-[#f1f5f9]" />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-const COLLAPSED_COUNT = 5;
+function Empty({ filter }: { filter: Filter }) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+      <span aria-hidden="true" className={`flex size-10 items-center justify-center rounded-xl bg-[#eef0f8] ${T.primary}`}>
+        <BellRing className="size-5" />
+      </span>
+      <p className={`text-sm font-semibold ${T.foreground}`}>
+        {filter === 'unread' ? "You're all caught up" : 'No notifications yet'}
+      </p>
+      <p className={`text-[13px] leading-[1.45] ${T.muted}`}>
+        {filter === 'unread'
+          ? 'New bookings, job orders and approvals show up here.'
+          : 'When something needs you, it shows up here.'}
+      </p>
+    </div>
+  );
+}
+
+function Failed({ onRetry, compact }: { onRetry: () => void; compact?: boolean }) {
+  return (
+    <div
+      role="alert"
+      className={`flex items-center gap-3 text-[13px] leading-[1.45] ${T.foreground} ${
+        compact ? `border-t ${T.divider} px-4 py-3` : 'flex-col px-6 py-10 text-center'
+      }`}
+    >
+      <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#fef3f2] text-[#b42318]">
+        <TriangleAlert className="size-4" />
+      </span>
+      <span className="flex-1">Couldn't load your notifications.</span>
+      <button type="button" onClick={onRetry} className={OUTLINE_BUTTON}>
+        Retry
+      </button>
+    </div>
+  );
+}
 
 export default function NotificationBell() {
   const { user } = useApp();
   const navigate = useNavigate();
+  const wide = useWide();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState(Date.now());
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState<Filter>('unread');
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const [spoken, setSpoken] = useState('');
   // Ids already shown, so only notifications that arrive while the app is open pop up a toast
   const seenRef = useRef<Set<string> | null>(null);
   const inFlightRef = useRef(false);
@@ -120,12 +155,15 @@ export default function NotificationBell() {
       seenRef.current = new Set([...(seen ?? []), ...items.map((item) => item.id)]);
       setNotifications(items);
       setUnreadCount(data.unread ?? items.filter((item) => !item.read).length);
-      setUpdatedAt(Date.now());
+      setStatus('ready');
       if (fresh.length > 0) {
         toast.info(fresh.length === 1 ? fresh[0].title : `${fresh.length} new updates`, { description: fresh[0].message });
+        // New items are announced politely, whether or not the panel is open (as in VRMS)
+        setSpoken(fresh.length === 1 ? `New notification: ${fresh[0].title}` : `${fresh.length} new notifications`);
       }
     } catch {
       // Keep what is shown; the next refresh tries again
+      setStatus('error');
     } finally {
       inFlightRef.current = false;
     }
@@ -136,6 +174,7 @@ export default function NotificationBell() {
     seenRef.current = null;
     setNotifications([]);
     setUnreadCount(0);
+    setStatus('loading');
     void refresh();
     const timer = window.setInterval(() => { void refresh(); }, REFRESH_MS);
     const onFocus = () => { void refresh(); };
@@ -148,14 +187,19 @@ export default function NotificationBell() {
     };
   }, [refresh]);
 
-  useEffect(() => {
-    if (!open) return;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [open]);
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      setFilter('unread');
+      setShown(PAGE_SIZE);
+      void refresh();
+    }
+  };
+  const changeFilter = (next: Filter) => {
+    setFilter(next);
+    setShown(PAGE_SIZE);
+  };
 
-  const visibleNotifications = expanded ? notifications : notifications.slice(0, COLLAPSED_COUNT);
   const markAllRead = () => {
     setNotifications((current) => current.map((item) => ({ ...item, read: true })));
     setUnreadCount(0);
@@ -171,75 +215,141 @@ export default function NotificationBell() {
     if (item.href) navigate(item.href);
   };
 
-  return (
-    // Lives at the right end of the top bar; the panel opens centred over the page.
-    <div className="relative" ref={containerRef}>
-      <button
-        type="button"
-        aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title="Notifications"
-        onClick={() => { if (!open) void refresh(); setOpen((current) => !current); }}
-        className={`relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white transition-colors hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${open ? 'text-slate-900 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`}
-      >
-        <Bell size={18} strokeWidth={1.8} aria-hidden="true" />
-        {unreadCount > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d4a72c] px-1 text-[9px] font-bold leading-none text-[#0a0f3c]">{unreadCount > 99 ? '99+' : unreadCount}</span>}
-      </button>
+  const filtered = filter === 'unread' ? notifications.filter((item) => !item.read) : notifications;
+  const visible = filtered.slice(0, shown);
+  const badge = unreadCount > 0 ? (unreadCount > 99 ? '99+' : String(unreadCount)) : null;
 
-      {/* Rendered on <body> and centred, so the sidebar cannot clip it. */}
-      {open && createPortal(<div
-        role="presentation"
-        className="fixed inset-0 z-[80] flex items-center justify-center bg-[rgba(0,0,0,0.5)] p-4"
-        onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}
-      ><section
-        role="dialog"
-        aria-modal="true"
-        aria-label="Notifications"
-        className="flex h-[min(440px,calc(100vh-24px))] w-full max-w-[360px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left text-slate-900 shadow-lg"
-      >
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1a1f6e] text-[#e8b800]"><Bell className="h-4 w-4" /></span>
-            <h2 className="text-[15px] font-semibold text-[#0b0f4a]">Notifications</h2>
-            {unreadCount > 0 && <span className="rounded-full bg-[#1a1f6e]/10 px-2 py-0.5 text-[11px] font-semibold text-[#1a1f6e]">{unreadCount} new</span>}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {unreadCount > 0 && <button type="button" onClick={markAllRead} className="whitespace-nowrap rounded-md px-1.5 py-1 text-xs font-semibold text-[#1a1f6e] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">Mark all read</button>}
-            <span className="sr-only" aria-live="polite">Updated {formatTime(new Date(updatedAt).toISOString())}</span>          </div>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto bg-[#f8fafc]">
-          {notifications.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center px-6 py-10 text-center">
-              <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#1a1f6e]/5 text-[#1a1f6e]/50"><Bell className="h-6 w-6" aria-hidden="true" /></span>
-              <p className="text-sm font-semibold text-slate-800">You’re all caught up</p>
-              <p className="mt-1 text-xs text-slate-500">New tasks and updates will appear here.</p>
-            </div>
-          ) : (
-            <ul>
-              {visibleNotifications.map((item) => {
-                const style = notificationStyle(item.kind, item.title);
-                const Icon = style.icon;
+  const trigger = (
+    <button
+      type="button"
+      aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+      title="Notifications"
+      className={`relative flex size-10 items-center justify-center rounded-full ${T.foreground} ${T.accentHover} ${T.ring} data-[state=open]:bg-[#eef1f6] dark:text-slate-100 dark:hover:bg-slate-800 dark:data-[state=open]:bg-slate-800 max-sm:size-11`}
+    >
+      <Bell aria-hidden="true" className="size-5" />
+      {badge && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1a1f6e] px-1 font-mono text-xs font-semibold text-white ring-2 ring-white dark:ring-slate-900"
+        >
+          {badge}
+        </span>
+      )}
+    </button>
+  );
+
+  const panel = (
+    <section aria-label="Notifications" className="flex h-full min-h-0 flex-col text-left">
+      <header className={`flex flex-col gap-3 border-b ${T.divider} px-4 pb-3 pt-4`}>
+        <div className="flex items-center gap-2 pr-12 sm:pr-0">
+          <h2 className={`flex-1 text-lg font-semibold leading-[1.35] ${T.foreground}`}>Notifications</h2>
+          <button type="button" disabled={unreadCount === 0} onClick={markAllRead} className={GHOST_BUTTON}>
+            <CheckCheck aria-hidden="true" className="size-4" />
+            Mark all read
+          </button>
+        </div>
+        <div role="group" aria-label="Show" className="inline-flex h-10 max-w-full shrink-0 items-center gap-0.5 self-start rounded-lg bg-[#e6e9f2] p-[3px]">
+          {(['unread', 'all'] as const).map((value) => {
+            const selected = filter === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => { if (!selected) changeFilter(value); }}
+                className={`inline-flex h-full items-center justify-center whitespace-nowrap rounded-md px-3 text-sm transition-colors ${T.ring} focus-visible:ring-offset-2 focus-visible:ring-offset-[#e6e9f2] ${
+                  selected ? `bg-white font-semibold ${T.primary} ${T.segment}` : `font-medium ${T.mutedStrong} hover:text-[#0f172a]`
+                }`}
+              >
+                {value === 'unread' ? 'Unread' : 'All'}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {status === 'loading' && notifications.length === 0 ? (
+          <LoadingRows />
+        ) : status === 'error' && notifications.length === 0 ? (
+          <Failed onRetry={() => void refresh()} />
+        ) : visible.length === 0 ? (
+          <Empty filter={filter} />
+        ) : (
+          <>
+            <ul className="flex flex-col">
+              {visible.map((item) => {
+                const unread = !item.read;
                 return (
-                  <li key={item.id}>
-                    <button type="button" onClick={() => openNotification(item)} aria-label={`${item.read ? '' : 'Unread: '}${item.title}`} className="flex w-full items-start gap-3 bg-[#f8fafc] px-4 py-3 text-left transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1a1f6e]/30">
-                      <span className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${style.tile}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-start justify-between gap-2">
-                          <span className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-800">{item.title}</span>
-                          <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-slate-400"><span className={`h-2 w-2 rounded-full ${style.dot}`} aria-hidden="true" />{formatTime(item.createdAt)}</span>
+                  <li key={item.id} className={`border-b ${T.divider} last:border-b-0`}>
+                    <button
+                      type="button"
+                      onClick={() => openNotification(item)}
+                      aria-label={`${unread ? 'Unread: ' : ''}${item.title}`}
+                      className={`flex w-full min-w-0 gap-3 px-4 py-3 text-left ${T.accentHover} outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1a1f6e]`}
+                    >
+                      <span aria-hidden="true" className={`mt-2 size-2 shrink-0 rounded-full ${unread ? 'bg-[#1a1f6e]' : 'bg-transparent'}`} />
+                      <span className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className={`text-sm leading-normal ${T.foreground} ${unread ? 'font-semibold' : 'font-medium'}`}>{item.title}</span>
+                        <span className={`line-clamp-2 text-[13px] leading-[1.45] ${T.muted}`}>{item.message}</span>
+                        <span className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-[1.4] ${T.muted}`}>
+                          <time dateTime={item.createdAt}>{formatRelativeTime(item.createdAt)}</time>
                         </span>
-                        <span className="mt-0.5 block break-words text-sm leading-relaxed text-slate-500">{item.message}</span>
                       </span>
                     </button>
                   </li>
                 );
               })}
             </ul>
-          )}
-        </div>
-        {notifications.length > COLLAPSED_COUNT && <footer className="flex h-11 shrink-0 items-center justify-center border-t border-slate-100 bg-white px-4"><button type="button" onClick={() => setExpanded(value => !value)} className="rounded-md px-2 py-1 text-sm font-semibold text-[#1a1f6e] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">{expanded ? 'Show fewer' : `View all ${notifications.length} notifications`}</button></footer>}
-      </section></div>, document.body)}
-    </div>
+            {status === 'error' && <Failed onRetry={() => void refresh()} compact />}
+            {filtered.length > shown && (
+              <div className={`flex justify-center border-t ${T.divider} p-3`}>
+                <button type="button" onClick={() => setShown((count) => count + PAGE_SIZE)} className={OUTLINE_BUTTON}>
+                  Show more
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+
+  return (
+    <>
+      <p aria-live="polite" className="sr-only">{spoken}</p>
+      {wide ? (
+        <Popover.Root open={open} onOpenChange={onOpenChange}>
+          <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
+              align="end"
+              sideOffset={4}
+              aria-label="Notifications"
+              className={`z-[80] flex max-h-[min(560px,var(--radix-popover-content-available-height))] w-[400px] max-w-[var(--radix-popover-content-available-width)] flex-col overflow-hidden rounded-xl bg-white ${T.pop} outline-none`}
+            >
+              {panel}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      ) : (
+        <Dialog.Root open={open} onOpenChange={onOpenChange}>
+          <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-[80] bg-[rgba(15,20,69,0.4)]" />
+            <Dialog.Content className={`fixed inset-y-0 right-0 z-[80] flex h-full w-full flex-col bg-white ${T.dialog} outline-none`}>
+              <Dialog.Title className="sr-only">Notifications</Dialog.Title>
+              <Dialog.Description className="sr-only">Your notifications, newest first</Dialog.Description>
+              {panel}
+              <Dialog.Close
+                className={`absolute right-3 top-3 inline-flex size-11 items-center justify-center rounded-lg ${T.muted} ${T.accentHover} hover:text-[#0f172a] ${T.ring}`}
+              >
+                <X aria-hidden="true" className="size-5" />
+                <span className="sr-only">Close</span>
+              </Dialog.Close>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+    </>
   );
 }
