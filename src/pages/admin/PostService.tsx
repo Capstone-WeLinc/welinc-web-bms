@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/Dropdown';
 import { api } from '../../lib/api';
+import { usePostServicePage } from '../../lib/post-service-page';
 import { PROTECTIVE_MATERIALS } from '../../components/booking/CostSummary';
 import { notifyBookingStatusUpdated } from '../../lib/booking-sync';
 import { COMPLETION_TEXT_MAX_WORDS } from '../../lib/completion-text-validation';
@@ -85,19 +86,7 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
   return err.response?.data?.message || err.message || fallback;
 }
 
-function uniqueBookings(rows: BookingWithPostService[]) {
-  const seen = new Set<string>();
-  return rows.filter((booking) => {
-    const key = String(booking.bookingId ?? booking.id);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 export default function PostService() {
-  const [bookings, setBookings] = useState<BookingWithPostService[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterTab>('All');
   const [dateFrom, setDateFrom] = useState('');
@@ -123,27 +112,17 @@ export default function PostService() {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    loadData();
-  }, []);
-
-  useEffect(() => {
     setCurrentPage(1);
   }, [search, filter, dateFrom, dateTo]);
 
-  async function loadData() {
-    setLoading(true);
-    try {
-      const res = await api.get('/post-service');
-      setBookings(uniqueBookings(Array.isArray(res.data) ? res.data : []));
-    } catch (error: unknown) {
-      setBookings([]);
-      toast.error('Failed to load Post-Service records', {
-        description: getApiErrorMessage(error, 'Please try again.'),
-      });
-    } finally {
-      setLoading(false);
-    }
-  }
+  // Spec bms/0038: one page at a time from the server, with this page's filters and counts
+  const list = usePostServicePage<BookingWithPostService>('admin', { search, tab: filter, dateFrom, dateTo }, currentPage, rowsPerPage, (error) => {
+    toast.error('Failed to load Post-Service records', {
+      description: getApiErrorMessage(error, 'Please try again.'),
+    });
+  });
+  const { loading } = list;
+  const loadData = list.reload;
 
   function closeEdit() {
     setEditBooking(null);
@@ -253,37 +232,20 @@ export default function PostService() {
     return { isValid, missing, checks };
   }, [serviceCompleted, arrivalTime, issueReported, issueDetails]);
 
-  const filtered = useMemo(() => {
-    return bookings.filter((b) => {
-      if (/^cancelled?$/i.test(String(b.status).trim())) return false;
-      const targetId = (b.bookingNo ?? '').toString().toLowerCase();
-      const matchSearch = targetId.includes(search.toLowerCase()) || b.client.toLowerCase().includes(search.toLowerCase());
-      const matchFilter = filter === 'All'
-        || (filter === 'Completed' && b.status === 'Completed')
-        || (filter === 'Pending Review' && b.postServiceStatus === 'Pending Review')
-        || (filter === 'Finalized' && b.postServiceStatus === 'Finalized')
-        || (filter === 'Issue Reported' && b.issueReported === true);
-      const bookingDate = String(b.date || '').slice(0, 10);
-      const matchDateRange = (!dateFrom || bookingDate >= dateFrom)
-        && (!dateTo || bookingDate <= dateTo);
-      return matchSearch && matchFilter && matchDateRange;
-    });
-  }, [bookings, search, filter, dateFrom, dateTo]);
+  const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
+  const safePage = list.page;
+  const paginated = list.items;
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginated = filtered.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage);
-
-  const postServiceRecords = bookings.filter((booking) => !/^cancelled?$/i.test(String(booking.status).trim()));
   const postServiceKpis = [
-    { label: 'Total Records', value: postServiceRecords.length, icon: ClipboardList, color: '#1a1f6e' },
-    { label: 'Pending Review', value: postServiceRecords.filter((booking) => !booking.postServiceStatus || booking.postServiceStatus === 'Pending Review').length, icon: Clock3, color: '#f59e0b' },
-    { label: 'Finalized', value: postServiceRecords.filter((booking) => booking.postServiceStatus === 'Finalized').length, icon: CheckCircle2, color: '#10b981' },
-    { label: 'Issues Reported', value: postServiceRecords.filter((booking) => booking.issueReported === true).length, icon: TriangleAlert, color: '#ef4444' },
+    { label: 'Total Records', value: list.counts.total, icon: ClipboardList, color: '#1a1f6e' },
+    { label: 'Pending Review', value: list.counts.pendingReview, icon: Clock3, color: '#f59e0b' },
+    { label: 'Finalized', value: list.counts.finalized, icon: CheckCircle2, color: '#10b981' },
+    { label: 'Issues Reported', value: list.counts.issues, icon: TriangleAlert, color: '#ef4444' },
   ];
 
-  function exportPDF() {
+  async function exportPDF() {
     try {
+      const filtered = await list.allFiltered();
       const doc = new jsPDF('l', 'mm', 'a4');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(18);
@@ -316,6 +278,7 @@ export default function PostService() {
 
   async function exportExcel() {
     try {
+      const filtered = await list.allFiltered();
       await exportPostServiceExcel(filtered.map((booking) => ({
         bookingNo: booking.bookingNo || '-',
         client: booking.client || '-',
@@ -435,7 +398,7 @@ export default function PostService() {
         </div>
 
         {/* Pagination */}
-        <TablePagination page={safePage} totalPages={totalPages} totalItems={filtered.length} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
+        <TablePagination page={safePage} totalPages={totalPages} totalItems={list.total} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
 
       {/* View Modal */}
