@@ -4,7 +4,7 @@ import type { JobOrder } from './types';
 
 type NewJobOrder = Pick<JobOrder, 'bookingId' | 'bookingNo' | 'client' | 'serviceDate' | 'truck' | 'team' | 'totalAmount' | 'paymentStatus' | 'status'>;
 
-function normalizeApiJobOrders(value: unknown): JobOrder[] {
+export function normalizeApiJobOrders(value: unknown): JobOrder[] {
   if (!Array.isArray(value)) return [];
   return value.map((item: ApiJobOrder) => ({
     ...item,

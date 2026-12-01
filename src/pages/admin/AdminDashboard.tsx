@@ -2,17 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertCircle, BarChart3, CalendarDays, CalendarX2, CheckCircle2, CircleDollarSign, ClipboardList, IdCard, Inbox, LayoutDashboard, MessageSquareWarning, Truck, Wrench } from 'lucide-react';
-import type { Booking, Driver, JobOrder, ScheduleEntry } from '../../lib/types';
+import type { Driver, ScheduleEntry } from '../../lib/types';
 import { subscribeToBookingStatusUpdates } from '../../lib/booking-sync';
 import { api } from '../../lib/api';
-import { getJobOrders } from '../../lib/job-order';
-import { normalizeBookingStatus } from '../../lib/booking';
 import KPICard from '../../components/shared/KpiCard';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { ActionRow, ScheduleJobRow, SectionCard, WatchRow } from '../../components/shared/DashboardSections';
 import RefreshButton from '../../components/shared/RefreshButton';
 import { isPastScheduleTime, manilaNow, parseScheduleTime, ScheduleStatusBadge, toDateKey } from '../../components/scheduling/ScheduleCalendar';
-import { uniqueBookings, type CustomerServiceBooking } from '../customerservice/CsPostService';
 import { getLicenseExpiryStatus } from './VehicleAvailability';
 
 const APPROVALS_PATH = '/admin/approvals';
@@ -24,45 +21,45 @@ const TREND_PERIODS = ['weekly', 'monthly', 'yearly'] as const;
 
 type TrendPeriod = (typeof TREND_PERIODS)[number];
 type ApprovalCounts = { total: number; booking: number; collection: number; refund: number; overdue: number; collectionAmount: number; refundAmount: number };
-type DailySalesRecord = { date: string; status?: string; reportStatus?: string; bookingId?: string; bookingNo?: string; totalDailySales?: string | number };
 type FleetVehicle = { id: string; status: string; isAssigned?: boolean };
-type DashboardSchedule = ScheduleEntry & { vehicle?: { plateNumber?: string } | null; assignedDriver?: { fullName?: string } | null };
+type DashboardSchedule = ScheduleEntry & { vehicle?: { plateNumber?: string } | null; assignedDriver?: { fullName?: string } | null; jobOrderTruck?: string | null };
+// Spec bms/0033: the figures the services count in their databases for this dashboard
+type BookingFigures = { trend: { counts: Record<string, number> } };
+type SchedulingFigures = { todaysJobs: DashboardSchedule[]; unassigned: { beforeToday: number }; toDistribute: { total: number } };
+type PostServiceFigures = { issues: number };
+type Revenue = { today: number; month: number };
 type DashboardData = {
-  bookings: Booking[];
+  trendCounts: Record<string, number>;
   schedules: DashboardSchedule[];
+  unassignedBeforeToday: number;
+  toDistribute: number;
   vehicles: FleetVehicle[];
   drivers: Driver[];
-  jobOrders: JobOrder[];
-  postService: CustomerServiceBooking[];
-  sales: DailySalesRecord[];
+  issues: number;
+  revenue: Revenue;
   approvals: ApprovalCounts;
 };
 
 const EMPTY_DATA: DashboardData = {
-  bookings: [], schedules: [], vehicles: [], drivers: [], jobOrders: [], postService: [], sales: [],
+  trendCounts: {}, schedules: [], unassignedBeforeToday: 0, toDistribute: 0, vehicles: [], drivers: [], issues: 0,
+  revenue: { today: 0, month: 0 },
   approvals: { total: 0, booking: 0, collection: 0, refund: 0, overdue: 0, collectionAmount: 0, refundAmount: 0 },
 };
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
 const pickupValue = (schedule: ScheduleEntry) => schedule.pickupTime || schedule.time;
-const serviceDate = (booking: Booking) => String(booking.date ?? '').slice(0, 10);
 const keyToDate = (key: string) => new Date(`${key}T00:00:00Z`);
 const dateToKey = (date: Date) => date.toISOString().slice(0, 10);
 const formatUtc = (date: Date, options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-US', { timeZone: 'UTC', ...options });
 
-function amountOf(value: string | number | undefined) {
-  if (value === undefined || value === '') return 0;
-  const amount = typeof value === 'number' ? value : Number(String(value).replace(/[^0-9.-]/g, ''));
-  return Number.isFinite(amount) ? amount : 0;
-}
-
-/** Counts bookings by service date, across the week, month or year that today falls in. */
-function buildTrend(bookings: Booking[], period: TrendPeriod, today: string) {
+/**
+ * Bookings by service date, across the week, month or year that today falls in. The server sends
+ * the count per date, cancelled bookings left out (spec bms/0033).
+ */
+function buildTrend(byDate: Record<string, number>, period: TrendPeriod, today: string) {
   const counts = new Map<string, number>();
-  bookings.forEach(booking => {
-    const date = serviceDate(booking);
-    if (!date || normalizeBookingStatus(booking.status) === 'Cancelled') return;
-    counts.set(date, (counts.get(date) ?? 0) + 1);
-    counts.set(date.slice(0, 7), (counts.get(date.slice(0, 7)) ?? 0) + 1);
+  Object.entries(byDate).forEach(([date, count]) => {
+    counts.set(date, (counts.get(date) ?? 0) + count);
+    counts.set(date.slice(0, 7), (counts.get(date.slice(0, 7)) ?? 0) + count);
   });
   const now = keyToDate(today);
 
@@ -111,24 +108,25 @@ export default function AdminDashboard() {
 
   const load = useCallback(async () => {
     try {
-      const [bookings, schedules, vehicles, drivers, jobOrders, postService, sales, approvals] = await Promise.all([
-        api.get<Booking[]>('/booking'),
-        api.get<DashboardSchedule[]>('/scheduling'),
+      // Spec bms/0033: counted on the server; no list of every booking, schedule or sale comes here
+      const [bookings, scheduling, vehicles, drivers, postService, revenue, approvals] = await Promise.all([
+        api.get<BookingFigures>('/booking/dashboard'),
+        api.get<SchedulingFigures>('/scheduling/dashboard'),
         api.get<FleetVehicle[]>('/bms/config/vehicles'),
         api.get<Driver[]>('/bms/config/drivers'),
-        getJobOrders(),
-        api.get<CustomerServiceBooking[]>('/post-service'),
-        api.get<DailySalesRecord[]>('/daily-sales'),
+        api.get<PostServiceFigures>('/post-service/dashboard'),
+        api.get<Revenue>('/daily-sales/revenue'),
         api.get<ApprovalCounts>('/approvals/counts'),
       ]);
       setData({
-        bookings: bookings.data ?? [],
-        schedules: schedules.data ?? [],
+        trendCounts: bookings.data?.trend?.counts ?? {},
+        schedules: scheduling.data?.todaysJobs ?? [],
+        unassignedBeforeToday: scheduling.data?.unassigned?.beforeToday ?? 0,
+        toDistribute: scheduling.data?.toDistribute?.total ?? 0,
         vehicles: vehicles.data ?? [],
         drivers: drivers.data ?? [],
-        jobOrders,
-        postService: uniqueBookings(Array.isArray(postService.data) ? postService.data : []),
-        sales: sales.data ?? [],
+        issues: postService.data?.issues ?? 0,
+        revenue: { today: revenue.data?.today ?? 0, month: revenue.data?.month ?? 0 },
         approvals: { ...EMPTY_DATA.approvals, ...approvals.data },
       });
       setFailed(false);
@@ -154,21 +152,7 @@ export default function AdminDashboard() {
   }, [load]);
 
   const today = manilaNow().dateKey;
-  const { bookings, schedules, vehicles, drivers, jobOrders, postService, sales, approvals } = data;
-
-  const revenue = useMemo(() => {
-    // Only sales reports CS has submitted count, and never a cancelled booking's.
-    const liveBookings = new Set(bookings
-      .filter(booking => normalizeBookingStatus(booking.status) !== 'Cancelled')
-      .flatMap(booking => [booking.id, booking.bookingId, booking.bookingNo].filter((key): key is string => Boolean(key))));
-    const submitted = sales.filter(record =>
-      (record.status === 'Submitted' || record.reportStatus === 'Submitted')
-      && [record.bookingId, record.bookingNo].some(key => Boolean(key && liveBookings.has(key))));
-    const total = (prefix: string) => submitted
-      .filter(record => String(record.date ?? '').startsWith(prefix))
-      .reduce((sum, record) => sum + amountOf(record.totalDailySales), 0);
-    return { today: total(today), month: total(today.slice(0, 7)) };
-  }, [bookings, sales, today]);
+  const { trendCounts, schedules, unassignedBeforeToday, toDistribute, issues, vehicles, drivers, revenue, approvals } = data;
 
   // Unassigned and its date or today's pickup time has passed: CS has to reschedule it, so it leaves Today's Jobs
   // and counts as "Past Date, Not Assigned" instead.
@@ -181,20 +165,20 @@ export default function AdminDashboard() {
   [schedules, today]);
 
   const watch = useMemo(() => ({
-    pastDue: schedules.filter(isPastUnassigned).length,
-    toDistribute: jobOrders.filter(order => order.status === 'Pending').length,
-    issues: postService.filter(booking => booking.issueReported === true && booking.postServiceStatus !== 'Finalized').length,
+    // Dates gone by are counted on the server; today's are decided here by pickup time
+    pastDue: unassignedBeforeToday + schedules.filter(isPastUnassigned).length,
+    toDistribute,
+    issues,
     outOfService: vehicles.filter(vehicle => vehicle.status === 'UNDER_MAINTENANCE' || vehicle.status === 'UNDER_REPAIR').length,
     licenses: drivers.filter(driver => ['Expired', 'Expiring soon'].includes(getLicenseExpiryStatus(driver.licenseExpiry) ?? '')).length,
-  }), [schedules, jobOrders, postService, vehicles, drivers, today]);
+  }), [schedules, unassignedBeforeToday, toDistribute, issues, vehicles, drivers, today]);
 
-  const trend = useMemo(() => buildTrend(bookings, trendPeriod, today), [bookings, trendPeriod, today]);
+  const trend = useMemo(() => buildTrend(trendCounts, trendPeriod, today), [trendCounts, trendPeriod, today]);
   const trendTotal = trend.data.reduce((sum, item) => sum + item.value, 0);
   const trucksAvailable = vehicles.filter(vehicle => vehicle.status === 'AVAILABLE' && !vehicle.isAssigned).length;
 
   // Saved job orders still know the plate after a truck leaves the fleet.
-  const truckFor = (schedule: DashboardSchedule) => schedule.vehicle?.plateNumber
-    ?? jobOrders.find(order => order.bookingId === schedule.bookingId || order.bookingId === schedule.id)?.truck;
+  const truckFor = (schedule: DashboardSchedule) => schedule.vehicle?.plateNumber ?? schedule.jobOrderTruck ?? undefined;
 
   const shown = (value: string | number) => (loading ? '-' : value);
   const watchItems = [
