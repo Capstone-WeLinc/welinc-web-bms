@@ -338,7 +338,7 @@ export default function NewBookingWizard({ open, onClose, onConfirm }: Props) {
         {/* ─ Body ─ */}
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[#f1f4fa] p-4">
           {step === 1 && <S1 d={d} set={set} isU2U={isU2U} services={primaryServiceCatalog} touched={touched} touch={touch} />}
-          {step === 2 && <S2 d={d} set={set} pArea={pArea} dArea={dArea} pBrgy={pBrgy} dBrgy={dBrgy} setCat={setCat} isU2U={isU2U} touched={touched} touch={touch} />}
+          {step === 2 && <S2 d={d} set={set} update={setD} pArea={pArea} dArea={dArea} pBrgy={pBrgy} dBrgy={dBrgy} setCat={setCat} isU2U={isU2U} touched={touched} touch={touch} />}
           {step === 3 && <S3 d={d} set={set} expanded={expanded} setExpanded={setExpanded} toggleSvc={toggleSvc} toggleProtectiveMaterial={toggleProtectiveMaterial} serviceCatalog={serviceCatalog} materialCatalog={materialCatalog} touched={touched} touch={touch} />}
           {step === 4 && <S4 d={d} set={set} />}
           {step === 5 && <S5 d={d} set={set} policyOpen={policyOpen} setPolicyOpen={setPolicyOpen} grandTotal={grandTotal} costLines={costLines} touched={touched} touch={touch} serviceCashCharges={serviceCashCharges} />}
@@ -463,8 +463,8 @@ function S1({ d, set, isU2U, services, touched, touch }: { d: Draft; set: Fn; is
 }
 // STEP 2 — PERSONAL INFO + ADDRESS
 // ═══════════════════════════════════════════════════════════════════════
-function S2({ d, set, pArea, dArea, pBrgy, dBrgy, setCat, isU2U, touched, touch }: {
-  d: Draft; set: Fn;
+function S2({ d, set, update, pArea, dArea, pBrgy, dBrgy, setCat, isU2U, touched, touch }: {
+  d: Draft; set: Fn; update: (change: (previous: Draft) => Draft) => void;
   pArea: typeof AREAS['NCR'] | null; dArea: typeof AREAS['NCR'] | null;
   pBrgy: string[]; dBrgy: string[];
   setCat: (code: string) => void; isU2U: boolean;
@@ -542,45 +542,44 @@ function S2({ d, set, pArea, dArea, pBrgy, dBrgy, setCat, isU2U, touched, touch 
     return () => window.removeEventListener('new-booking-step2-validate', validateAndFocusFirstInvalid);
   }, [d, touch]);
 
+  // The exact addresses and ZIP codes below are filled in from the other address fields. Each update
+  // reads the draft as it is when it runs, so it only reacts to the fields listed and never to typing
+  // in the field it fills (the ZIP can be typed). None of these fields affects the truck choice.
+  const { pickupAddress, pickupFloor, pickupRoom, pickupBarangay, pickupCity, pickupZip, categoryCode } = d;
   useEffect(() => {
-    const province = d.categoryCode ? getPickupArea(d.categoryCode) : '';
-    const allFilled = d.pickupAddress && d.pickupBarangay && d.pickupCity && province && d.pickupZip;
-    if (allFilled) {
-      const pComposed = [d.pickupAddress, d.pickupBarangay, d.pickupCity, province, d.pickupZip].filter(Boolean).join(', ');
-      if (pComposed !== d.pickupExact) set('pickupExact', pComposed);
-    } else if (d.pickupExact) {
-      set('pickupExact', '');
-    }
-  }, [d.pickupAddress, d.pickupFloor, d.pickupRoom, d.pickupBarangay, d.pickupCity, d.pickupZip, d.categoryCode]);
+    const province = categoryCode ? getPickupArea(categoryCode) : '';
+    const allFilled = pickupAddress && pickupBarangay && pickupCity && province && pickupZip;
+    const pickupExact = allFilled ? [pickupAddress, pickupBarangay, pickupCity, province, pickupZip].filter(Boolean).join(', ') : '';
+    update(p => (p.pickupExact === pickupExact ? p : { ...p, pickupExact }));
+  }, [pickupAddress, pickupFloor, pickupRoom, pickupBarangay, pickupCity, pickupZip, categoryCode, update]);
+
+  const { deliveryAddress, deliveryFloor, deliveryRoom, deliveryBarangay, deliveryCity, deliveryZip } = d;
+  useEffect(() => {
+    const province = categoryCode ? getDeliveryArea(categoryCode) : '';
+    const allFilled = deliveryAddress && deliveryBarangay && deliveryCity && province && deliveryZip;
+    const deliveryExact = allFilled ? [deliveryAddress, deliveryBarangay, deliveryCity, province, deliveryZip].filter(Boolean).join(', ') : '';
+    update(p => (p.deliveryExact === deliveryExact ? p : { ...p, deliveryExact }));
+  }, [deliveryAddress, deliveryFloor, deliveryRoom, deliveryBarangay, deliveryCity, deliveryZip, categoryCode, update]);
 
   useEffect(() => {
-    const province = d.categoryCode ? getDeliveryArea(d.categoryCode) : '';
-    const allFilled = d.deliveryAddress && d.deliveryBarangay && d.deliveryCity && province && d.deliveryZip;
-    if (allFilled) {
-      const dComposed = [d.deliveryAddress, d.deliveryBarangay, d.deliveryCity, province, d.deliveryZip].filter(Boolean).join(', ');
-      if (dComposed !== d.deliveryExact) set('deliveryExact', dComposed);
-    } else if (d.deliveryExact) {
-      set('deliveryExact', '');
-    }
-  }, [d.deliveryAddress, d.deliveryFloor, d.deliveryRoom, d.deliveryBarangay, d.deliveryCity, d.deliveryZip, d.categoryCode]);
+    if (!categoryCode || !pickupBarangay) return;
+    const area = getPickupArea(categoryCode);
+    update(p => {
+      if (getZipCodes(area, pickupBarangay, pickupCity).includes(p.pickupZip)) return p;
+      const zip = getZipCode(area, pickupBarangay, pickupCity);
+      return zip === p.pickupZip ? p : { ...p, pickupZip: zip };
+    });
+  }, [categoryCode, pickupBarangay, pickupCity, update]);
 
   useEffect(() => {
-    if (d.categoryCode && d.pickupBarangay) {
-      const options = getZipCodes(getPickupArea(d.categoryCode), d.pickupBarangay, d.pickupCity);
-      if (options.includes(d.pickupZip)) return;
-      const zip = getZipCode(getPickupArea(d.categoryCode), d.pickupBarangay, d.pickupCity);
-      if (zip !== d.pickupZip) set('pickupZip', zip);
-    }
-  }, [d.categoryCode, d.pickupBarangay, d.pickupCity]);
-
-  useEffect(() => {
-    if (d.categoryCode && d.deliveryBarangay) {
-      const options = getZipCodes(getDeliveryArea(d.categoryCode), d.deliveryBarangay, d.deliveryCity);
-      if (options.includes(d.deliveryZip)) return;
-      const zip = getZipCode(getDeliveryArea(d.categoryCode), d.deliveryBarangay, d.deliveryCity);
-      if (zip !== d.deliveryZip) set('deliveryZip', zip);
-    }
-  }, [d.categoryCode, d.deliveryBarangay, d.deliveryCity]);
+    if (!categoryCode || !deliveryBarangay) return;
+    const area = getDeliveryArea(categoryCode);
+    update(p => {
+      if (getZipCodes(area, deliveryBarangay, deliveryCity).includes(p.deliveryZip)) return p;
+      const zip = getZipCode(area, deliveryBarangay, deliveryCity);
+      return zip === p.deliveryZip ? p : { ...p, deliveryZip: zip };
+    });
+  }, [categoryCode, deliveryBarangay, deliveryCity, update]);
 
   const availableTimes = useMemo(() => {
     if (!d.pickupDate) return TIME_SLOTS;

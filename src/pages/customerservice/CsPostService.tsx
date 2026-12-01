@@ -40,11 +40,23 @@ import { notifyBookingStatusUpdated } from '../../lib/booking-sync';
 import { COMPLETION_TEXT_MAX_WORDS, validateCompletionText } from '../../lib/completion-text-validation';
 import { remainingBalance } from '../../lib/booking';
 
-export interface CustomerServiceBooking extends Booking {
+/** A post-service row as completion sends it (spec bms/0039 adds the finalized state and the driver's report). */
+export interface CustomerServiceBooking extends Omit<Booking, 'version'> {
   postServiceStatus?: string | null;
+  finalized?: boolean;
+  finalizedAt?: string | null;
+  submittedAt?: string | null;
+  reportedPaymentMethod?: string | null;
+  reportedAddOnPayment?: string | null;
+  addOnItems?: { name: string; price: number }[];
+  addOnTotal?: number;
+  /** Booking amount plus the record's add-ons */
+  amountDue?: number | null;
+  /** The record as read; sent back on finalize */
+  version?: string | null;
 }
 
-type FilterTab = 'All' | 'Completed' | 'Pending Review' | 'Finalized' | 'Issue Reported';
+type FilterTab = 'All' | 'Pending Review' | 'Completed' | 'Issue Reported';
 
 function formatPostServiceDate(value?: string | null) {
   if (!value) return 'Not recorded';
@@ -59,11 +71,60 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 function Detail({ label, value, muted = false }: { label: string; value: string; muted?: boolean }) {
   return <div className="min-w-0"><p className="text-sm text-slate-600">{label}</p><p className={`mt-1 break-words text-[15px] font-medium ${muted ? 'text-slate-400' : 'text-slate-900'}`}>{value}</p></div>;
 }
-const FILTERS: FilterTab[] = ['All', 'Completed', 'Pending Review', 'Finalized', 'Issue Reported'];
+const FILTERS: FilterTab[] = ['All', 'Pending Review', 'Completed', 'Issue Reported'];
 
 function getApiErrorMessage(error: unknown, fallback: string): string {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
   return err.response?.data?.message || err.message || fallback;
+}
+
+/** The completion service's conflict code, when there is one (POST_SERVICE_FINALIZED, POST_SERVICE_CHANGED). */
+function getApiErrorCode(error: unknown): string | undefined {
+  return (error as { response?: { data?: { code?: string } } }).response?.data?.code;
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return 'Not recorded';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/**
+ * What the driver sent from the mobile app, shown to Customer Service as reference while verifying
+ * (spec bms/0039). Shown only for records a driver submitted.
+ */
+function DriverReport({ booking }: { booking: CustomerServiceBooking }) {
+  if (!booking.submittedAt && !booking.reportedPaymentMethod) return null;
+  // Priced add-ons; a record saved before add-ons were priced only has their names
+  const priced = booking.addOnItems ?? [];
+  const items: { name: string; price: number | null }[] = priced.length
+    ? priced
+    : (Array.isArray(booking.additionalMaterials) ? booking.additionalMaterials : []).map((name) => ({ name, price: null }));
+  return (
+    <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+      <SectionHeading>Submitted from the mobile app</SectionHeading>
+      <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
+        <Detail label="Submitted" value={formatDateTime(booking.submittedAt)} muted={!booking.submittedAt} />
+        <Detail label="Booked payment method" value={booking.requestedPaymentMethod || 'Not recorded'} muted={!booking.requestedPaymentMethod} />
+        <Detail label="Payment method reported" value={booking.reportedPaymentMethod || 'Not reported'} muted={!booking.reportedPaymentMethod} />
+        <Detail label="Add-ons payment reported" value={items.length ? booking.reportedAddOnPayment || 'Not reported' : 'No add-ons'} muted={!items.length || !booking.reportedAddOnPayment} />
+      </div>
+      {items.length > 0 && (
+        <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+          {items.map((item) => (
+            <li key={item.name} className="flex items-center justify-between px-3 py-2 text-sm">
+              <span className="text-slate-800">{item.name}</span><span className="font-medium text-slate-900">{item.price === null ? 'Not priced' : formatAmount(item.price)}</span>
+            </li>
+          ))}
+          {priced.length > 0 && (
+            <li className="flex items-center justify-between bg-slate-50 px-3 py-2 text-sm font-semibold text-[#1a1f6e]">
+              <span>Add-ons total</span><span>{formatAmount(booking.addOnTotal ?? 0)}</span>
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function formatAmount(value: string | number | null | undefined) {
@@ -125,14 +186,21 @@ function formatTimeOnly(value: string) {
   return `${hour}:${String(minute).padStart(2, '0')} ${period}`;
 }
 
+/**
+ * Spec bms/0039: the server sends the status. An issue stays "Issue Reported" after finalizing;
+ * a finalized record without one is "Completed"; anything open is "Pending Review".
+ */
 export function getCustomerServiceStatus(booking: CustomerServiceBooking) {
   if (booking.issueReported) return 'Issue Reported';
-  if (booking.postServiceStatus === 'Finalized') return 'Finalized';
-  if (booking.status === 'Completed') return 'Completed';
   return booking.postServiceStatus || 'Pending Review';
 }
 
-function PostServiceDetails({ booking }: { booking: CustomerServiceBooking }) {
+function statusBadgeClass(booking: CustomerServiceBooking) {
+  if (booking.issueReported) return 'border-red-300 bg-red-50 text-red-700';
+  return booking.finalized ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-amber-300 bg-amber-50 text-amber-800';
+}
+
+export function PostServiceDetails({ booking }: { booking: CustomerServiceBooking }) {
   const status = getCustomerServiceStatus(booking);
   const arrival = formatArrivalTime(booking.arrivalTime);
   return <>
@@ -151,15 +219,18 @@ function PostServiceDetails({ booking }: { booking: CustomerServiceBooking }) {
         <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
           <div><p className="text-sm text-slate-600">Payment</p><span className={`mt-1 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${booking.paymentStatus?.toLowerCase() === 'paid' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>{booking.paymentStatus || 'Not recorded'}</span>{booking.paymentMethod && <p className="mt-1 text-sm text-slate-500">{booking.paymentMethod}</p>}</div>
           <Detail label="Amount paid" value={booking.amountPaid !== null && booking.amountPaid !== undefined ? formatAmount(booking.amountPaid) : 'Not recorded'} />
+          <Detail label="Total service amount" value={formatAmount(booking.amountDue ?? booking.amount)} />
           <Detail label="Downpayment" value={numericAmount(booking.downpayment) > 0 ? formatAmount(booking.downpayment) : 'None recorded'} />
           <Detail label="Remaining balance" value={booking.remainingBalance != null ? formatAmount(booking.remainingBalance) : formatAmount(remainingBalance(booking.amount, booking.downpayment, booking.amountPaid))} />
         </div>
       </section>
+      <DriverReport booking={booking} />
       <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
         <SectionHeading>Completion</SectionHeading>
         <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
           <Detail label="Arrival time" value={arrival !== '-' ? arrival : 'Not recorded'} muted={arrival === '-'} />
-          <div><p className="text-sm text-slate-600">Status</p><span className={`mt-1 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${booking.issueReported ? 'border-red-300 bg-red-50 text-red-700' : status === 'Finalized' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>{status}</span></div>
+          <div><p className="text-sm text-slate-600">Status</p><span className={`mt-1 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${statusBadgeClass(booking)}`}>{status}</span></div>
+          <Detail label="Finalized" value={booking.finalized ? formatDateTime(booking.finalizedAt) : 'Not yet'} muted={!booking.finalized} />
         </div>
         <div className="mt-3 rounded-xl border-l-[3px] border-[#e8b800] bg-slate-50 p-3"><p className="text-sm text-slate-600">Completion notes</p><p className={`mt-1 break-words text-sm leading-relaxed ${booking.completionNotes ? 'text-slate-800' : 'text-slate-400'}`}>{booking.completionNotes || 'No notes recorded.'}</p></div>
       </section>
@@ -189,6 +260,7 @@ export default function CsPostService() {
   const [issueDetails, setIssueDetails] = useState('');
   const [completionNotes, setCompletionNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmFinalize, setConfirmFinalize] = useState(false);
   const completionNotesValidation = useMemo(() => validateCompletionText(completionNotes), [completionNotes]);
   const issueDetailsValidation = useMemo(() => validateCompletionText(issueDetails), [issueDetails]);
 
@@ -211,7 +283,7 @@ export default function CsPostService() {
   const postServiceKpis = [
     { label: 'Total Records', value: list.counts.total, icon: ClipboardList, color: '#1a1f6e' },
     { label: 'Pending Review', value: list.counts.pendingReview, icon: Clock3, color: '#f59e0b' },
-    { label: 'Finalized', value: list.counts.finalized, icon: CheckCircle2, color: '#10b981' },
+    { label: 'Completed', value: list.counts.completed, icon: CheckCircle2, color: '#10b981' },
     { label: 'Issues Reported', value: list.counts.issues, icon: TriangleAlert, color: '#ef4444' },
   ];
 
@@ -291,51 +363,98 @@ export default function CsPostService() {
 
   function closeCompletion() {
     if (saving) return;
+    setConfirmFinalize(false);
     setSelectedBooking(null);
   }
 
-  async function saveCompletion() {
-    if (!selectedBooking) return;
-
+  /** The form's required details; shows what is missing. */
+  function formIsValid() {
     if (!arrivalTime || (issueReported && !issueDetails.trim())) {
       toast.error('Complete the required details', {
         description: 'Enter the arrival time and issue details when applicable.',
       });
-      return;
+      return false;
     }
-
     if (completionNotesValidation.error || (issueReported && issueDetailsValidation.error)) {
       toast.error('Invalid trip completion text', {
         description: completionNotesValidation.error || issueDetailsValidation.error || undefined,
       });
-      return;
+      return false;
     }
+    return true;
+  }
 
-    setSaving(true);
+  /** Saves the form. Saving never finalizes (spec bms/0039); it answers the record as now stored. */
+  async function saveRecord(booking: CustomerServiceBooking) {
     const payload = {
       additionalMaterials,
       arrivalTime,
       issueReported,
       issueDetails: issueReported ? issueDetails.trim() : null,
       completionNotes: completionNotes.trim() || null,
-      postServiceStatus: issueReported ? 'Issue Reported' : 'Completed',
       status: 'Completed',
     };
+    const { data } = await api.put<CustomerServiceBooking>(`/post-service/${booking.bookingId ?? booking.id}`, payload);
+    notifyBookingStatusUpdated(booking.bookingId ?? booking.id, 'Completed');
+    return data;
+  }
 
+  /** A record changed or finalized by someone else: say so and show the list as it is now. */
+  async function handleConflict(error: unknown) {
+    const code = getApiErrorCode(error);
+    if (code !== 'POST_SERVICE_FINALIZED' && code !== 'POST_SERVICE_CHANGED') return false;
+    toast.error(code === 'POST_SERVICE_FINALIZED' ? 'This record is already finalized' : 'This record changed while you had it open', {
+      description: code === 'POST_SERVICE_FINALIZED' ? 'It can no longer be changed.' : 'Open it again to see the latest details.',
+    });
+    setConfirmFinalize(false);
+    setSelectedBooking(null);
+    await loadBookings();
+    return true;
+  }
+
+  async function saveCompletion() {
+    if (!selectedBooking || !formIsValid()) return;
+    setSaving(true);
     try {
-      await api.put(`/post-service/${selectedBooking.bookingId ?? selectedBooking.id}`, payload);
-      notifyBookingStatusUpdated(selectedBooking.bookingId ?? selectedBooking.id, 'Completed');
-      toast.success('Post-service completion saved', {
-        description: `${selectedBooking.bookingNo ?? '-'} is successfully updated and marked as completed.`,
+      await saveRecord(selectedBooking);
+      toast.success('Post-service record saved', {
+        description: `${selectedBooking.bookingNo ?? '-'} was updated. Finalize it once it is verified.`,
       });
+      setSaving(false);
       closeCompletion();
       await loadBookings();
     } catch (error: unknown) {
-      toast.error('Unable to save completion', {
-        description: getApiErrorMessage(error, 'Please try again.'),
-      });
+      if (!(await handleConflict(error))) {
+        toast.error('Unable to save the record', { description: getApiErrorMessage(error, 'Please try again.') });
+      }
     } finally {
       setSaving(false);
+    }
+  }
+
+  /**
+   * Saves the form as shown, then finalizes it with the version the save returned, so Customer
+   * Service finalizes exactly what it verified. After this, nobody can change the record.
+   */
+  async function finalizeCompletion() {
+    if (!selectedBooking || !formIsValid()) return;
+    setSaving(true);
+    try {
+      const saved = await saveRecord(selectedBooking);
+      const { data } = await api.post<CustomerServiceBooking>(`/post-service/${selectedBooking.bookingId ?? selectedBooking.id}/finalize`, { version: saved.version });
+      toast.success('Post-service record finalized', {
+        description: `${selectedBooking.bookingNo ?? '-'} is now ${getCustomerServiceStatus(data)} and can no longer be changed.`,
+      });
+      setSaving(false);
+      closeCompletion();
+      await loadBookings();
+    } catch (error: unknown) {
+      if (!(await handleConflict(error))) {
+        toast.error('Unable to finalize the record', { description: getApiErrorMessage(error, 'Please try again.') });
+      }
+    } finally {
+      setSaving(false);
+      setConfirmFinalize(false);
     }
   }
 
@@ -437,9 +556,12 @@ export default function CsPostService() {
                           <DropdownMenuItem onClick={() => setViewBooking(booking)} className="cursor-pointer">
                             <Eye size={16} className="mr-2" /> View
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => openCompletion(booking)} className="cursor-pointer">
-                            <Edit3 size={16} className="mr-2" /> Edit
-                          </DropdownMenuItem>
+                          {/* A finalized record can no longer be changed (spec bms/0039) */}
+                          {!booking.finalized && (
+                            <DropdownMenuItem onClick={() => openCompletion(booking)} className="cursor-pointer">
+                              <Edit3 size={16} className="mr-2" /> Review and finalize
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </td>
@@ -498,7 +620,8 @@ export default function CsPostService() {
                 <div className="mt-3 grid grid-cols-2 gap-4">
                   <div>
                     <p className="text-sm text-slate-600">Payment method</p>
-                    <p className="mt-1 text-base font-medium text-slate-900">{selectedBooking.paymentMethod || 'Not selected'}</p>
+                    <p className="mt-1 text-base font-medium text-slate-900">{selectedBooking.reportedPaymentMethod || selectedBooking.requestedPaymentMethod || 'Not selected'}</p>
+                    {selectedBooking.reportedPaymentMethod && <p className="mt-0.5 text-xs text-slate-500">As reported by the driver</p>}
                   </div>
                   <div>
                     <p className="text-sm text-slate-600">Booking amount</p>
@@ -515,6 +638,8 @@ export default function CsPostService() {
                   </div>
                 </div>
               </section>
+
+              <DriverReport booking={selectedBooking} />
 
               <section className="rounded-xl border border-slate-200/70 bg-white p-4">
                 <div className="flex items-center gap-2">
@@ -673,23 +798,58 @@ export default function CsPostService() {
 
             </div>
 
-            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
-              <button
-                type="button"
-                onClick={closeCompletion}
-                className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={saveCompletion}
-                disabled={saving}
-                className="inline-flex h-10 w-fit items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#151b4f] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saving ? 'Saving...' : <><CheckCircle2 size={16} /> Save completion</>}
-              </button>
-            </div>
+            {confirmFinalize ? (
+              <div className="shrink-0 border-t border-amber-200 bg-amber-50 px-4 py-3">
+                <p className="text-sm font-medium text-amber-900">Finalize this record? It can no longer be changed by anyone.</p>
+                <p className="mt-0.5 text-xs text-amber-800">
+                  {issueReported ? 'The record keeps showing Issue Reported.' : 'The record will show Completed.'} The booking then moves to Daily Sales for collection.
+                </p>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmFinalize(false)}
+                    disabled={saving}
+                    className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { void finalizeCompletion(); }}
+                    disabled={saving}
+                    className="inline-flex h-10 w-fit items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#151b4f] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {saving ? 'Finalizing...' : <><CheckCircle2 size={16} /> Yes, finalize</>}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
+                <button
+                  type="button"
+                  onClick={closeCompletion}
+                  className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void saveCompletion(); }}
+                  disabled={saving}
+                  className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-[#030848] bg-white px-4 text-sm font-medium text-[#030848] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? 'Saving...' : 'Save'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { if (formIsValid()) setConfirmFinalize(true); }}
+                  disabled={saving}
+                  className="inline-flex h-10 w-fit items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#151b4f] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <CheckCircle2 size={16} /> Finalize
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
