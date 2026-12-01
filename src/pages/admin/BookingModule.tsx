@@ -11,6 +11,7 @@ import BookingDetailsDialog from '../../components/booking/BookingDetailsDialog'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/Dialog';
 import { Textarea } from '../../components/ui/Textarea';
 import { api } from '../../lib/api';
+import { usePagedList } from '../../lib/paged-list';
 import { normalizeBookingStatus, formatBookingAmount } from '../../lib/booking';
 import { subscribeToBookingStatusUpdates } from '../../lib/booking-sync';
 import WelincReviewPanel from '../../components/booking/WelincReviewPanel';
@@ -24,24 +25,7 @@ const STATUS_FILTER_OPTIONS = STATUS_FILTERS.map(status => ({ value: status, lab
 /** The one-action button style used in table rows (same as Scheduling, spec bms/0016). */
 const SINGLE_ACTION_CLASS = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30';
 
-function toDateInputValue(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function toDateFilterValue(value?: string | null) {
-  if (!value) return '';
-  const isoDate = value.match(/^\d{4}-\d{2}-\d{2}/);
-  if (isoDate) return isoDate[0];
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return toDateInputValue(date);
-}
-
 export default function Bookings() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -55,47 +39,32 @@ export default function Bookings() {
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
 
-  const filtered = bookings.filter(b => {
-    const targetId = (b.bookingNo ?? '').toString();
-    const displayedStatus = normalizeBookingStatus(b.status);
-    const bookingDate = toDateFilterValue(b.date);
-    const matchSearch = targetId.toLowerCase().includes(search.toLowerCase()) || b.client.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = statusFilter === 'All' ? true : displayedStatus === statusFilter;
-    const matchDateRange = (!dateFrom && !dateTo) || (
-      Boolean(bookingDate) &&
-      (!dateFrom || bookingDate >= dateFrom) &&
-      (!dateTo || bookingDate <= dateTo)
-    );
-    return matchSearch && matchStatus && matchDateRange;
-  });
-
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, statusFilter, dateFrom, dateTo]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginated = filtered.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage);
+  // Spec bms/0041: one page at a time from the server, with the filters and the six status counts
+  const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; rescheduled: number; completed: number; cancelled: number }>(
+    '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, rescheduled: 0, completed: 0, cancelled: 0 },
+  );
+  const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
+  const safePage = list.page;
+  const paginated = list.items;
 
   const kpis = [
-    { label: 'For Plotting', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'For Plotting').length, color: '#f59e0b', icon: CalendarDays },
-    { label: 'Assigned', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'Assigned').length, color: '#6366f1', icon: Clock3 },
-    { label: 'For Verification', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'For Verification').length, color: '#8b5cf6', icon: ShieldCheck },
-    { label: 'Rescheduled', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'Rescheduled').length, color: '#06b6d4', icon: CalendarDays },
-    { label: 'Completed', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'Completed').length, color: '#10b981', icon: CheckCircle },
-    { label: 'Cancelled', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'Cancelled').length, color: '#94a3b8', icon: XCircle },
+    { label: 'For Plotting', value: list.counts.forPlotting, color: '#f59e0b', icon: CalendarDays },
+    { label: 'Assigned', value: list.counts.assigned, color: '#6366f1', icon: Clock3 },
+    { label: 'For Verification', value: list.counts.forVerification, color: '#8b5cf6', icon: ShieldCheck },
+    { label: 'Rescheduled', value: list.counts.rescheduled, color: '#06b6d4', icon: CalendarDays },
+    { label: 'Completed', value: list.counts.completed, color: '#10b981', icon: CheckCircle },
+    { label: 'Cancelled', value: list.counts.cancelled, color: '#94a3b8', icon: XCircle },
   ];
 
   function handleFlagDiscrepancy() {
     if (!discrepancyModal || !discrepancyNote.trim()) return;
-    setBookings(prev => prev.map(b =>
+    list.setItems(prev => prev.map(b =>
       b.id === discrepancyModal.id
         ? { ...b, status: 'For Plotting' as BookingStatus, discrepancyNote: discrepancyNote.trim(), flagged: true }
         : b
     ));
     api.put(`/booking/${discrepancyModal.id}`, { status: 'For Plotting', discrepancyNote: discrepancyNote.trim(), flagged: true, ...(discrepancyModal.version && { expectedVersion: discrepancyModal.version }) })
-      .catch(() => api.get('/booking').then((r) => setBookings(r.data)).catch(() => {}));
+      .catch(() => { void list.refresh(); });
     setDiscrepancyModal(null);
     setDiscrepancyNote('');
     toast.success('Booking flagged', { description: `${discrepancyModal.bookingNo ?? '-'} was returned to client for correction.` });
@@ -119,26 +88,19 @@ export default function Bookings() {
     }
   }
 
+  // The page shown refreshes every 5 seconds, on focus and when a booking's status changes, as before
+  const refreshList = list.refresh;
   useEffect(() => {
-    let mounted = true;
-    const refreshBookings = () => {
-      api.get<Booking[]>('/booking')
-        .then((response) => {
-          if (mounted) setBookings(response.data ?? []);
-        })
-        .catch(() => {});
-    };
-    refreshBookings();
+    const refreshBookings = () => { void refreshList(); };
     const unsubscribe = subscribeToBookingStatusUpdates(refreshBookings);
     window.addEventListener('focus', refreshBookings);
     const refreshId = window.setInterval(refreshBookings, 5000);
     return () => {
-      mounted = false;
       unsubscribe();
       window.removeEventListener('focus', refreshBookings);
       window.clearInterval(refreshId);
     };
-  }, []);
+  }, [refreshList]);
 
   return (
     <div className="space-y-6">
@@ -220,7 +182,7 @@ export default function Bookings() {
         </div>
 
         {/* Pagination */}
-        <TablePagination page={safePage} totalPages={totalPages} totalItems={filtered.length} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
+        <TablePagination page={safePage} totalPages={totalPages} totalItems={list.total} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
 
       <BookingDetailsDialog booking={viewBooking} onClose={() => setViewBooking(null)} />
