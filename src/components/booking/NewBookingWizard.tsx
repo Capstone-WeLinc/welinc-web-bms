@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import {
   ChevronRight, ChevronLeft, Check, Package, Truck,
   MapPin, Calendar, Clock, User, Phone, Mail,
-  CreditCard, Smartphone, ShieldCheck, AlertCircle, 
+  CreditCard, Smartphone, ShieldCheck, AlertCircle, Landmark,
   Building2, Home, ArrowLeftRight, ChevronDown, Briefcase,
 } from 'lucide-react';
 import type { Booking } from '../../lib/types';
@@ -939,7 +939,7 @@ function S5({ d, set, policyOpen, setPolicyOpen, grandTotal, costLines, touched,
         <div role="radiogroup" aria-label="Payment method" className={`grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl ${paymentMethodInvalid ? 'ring-1 ring-red-500 ring-offset-2 dark:ring-offset-gray-900' : ''}`}>
           {([
             { id: 'GCash', label: 'GCash', icon: <Smartphone size={22} />, sub: 'Digital wallet' },
-            { id: 'Credit Card', label: 'Credit Card', icon: <CreditCard size={22} />, sub: 'Visa / Mastercard' },
+            { id: 'BDO', label: 'BDO', icon: <Landmark size={22} />, sub: 'Bank transfer' },
             { id: 'Xendit', label: 'Xendit', icon: <CreditCard size={22} />, sub: 'Wallets, cards, direct debit, retail & PayLater' },
             { id: 'COD', label: 'Cash on Delivery', icon: <Truck size={22} />, sub: `Pay on pickup (+${fmt(COD_SURCHARGE)})` },
           ]).map(pm => (
