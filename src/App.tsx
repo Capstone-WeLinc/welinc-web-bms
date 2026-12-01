@@ -277,6 +277,8 @@ function App() {
       <Toaster
         position="top-right"
         richColors
+        // Spec bms/0031: sonner sets its own system font; take the app's (Inter) instead
+        style={{ fontFamily: 'inherit' }}
         toastOptions={{
           classNames: {
             toast: 'border-2 border-emerald-400 bg-emerald-50 text-emerald-800 shadow-none',

@@ -2,9 +2,13 @@ import { useMemo } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext';
-import { getNavItems, getRoleProfile } from '../lib/auth';
+import { getNavItems, getRoleDashboard, getRoleProfile } from '../lib/auth';
 import type { NavEntry } from '../lib/auth';
 import NotificationBell from './shared/NotificationBell';
+import SystemSwitcher from './shared/SystemSwitcher';
+import AccountMenu from './shared/AccountMenu';
+import { useAuthStore } from '../store/authStore';
+import { canSwitchSystem } from '../lib/session/switchSystem';
 
 type Crumb = { group: string; label: string };
 
@@ -32,6 +36,7 @@ function breadcrumbForPath(pathname: string, entries: NavEntry[], profilePath: s
 export default function Navbar() {
   const { pathname } = useLocation();
   const { user } = useApp();
+  const sessionUser = useAuthStore((s) => s.user);
   const role = user?.role ?? null;
   const entries = useMemo(() => getNavItems(role), [role]);
   const { group, label } = breadcrumbForPath(pathname, entries, role ? getRoleProfile(role) : '');
@@ -51,6 +56,12 @@ export default function Navbar() {
       </nav>
 
       <NotificationBell />
+      {/* Spec bms/0031: the grid button after the bell, as in VRMS's top bar. */}
+      {canSwitchSystem(sessionUser) && (
+        <SystemSwitcher user={sessionUser} homePath={role ? getRoleDashboard(role) : '/'} />
+      )}
+      {/* Spec bms/0031: your initials, opening Your profile and Sign out, as in VRMS. */}
+      <AccountMenu />
     </header>
   );
 }
