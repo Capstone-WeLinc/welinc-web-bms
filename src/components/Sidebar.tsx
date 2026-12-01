@@ -1,13 +1,11 @@
-import { useAuthStore } from '../store/authStore';
-import { canSwitchSystem, switchSystemUrl } from '../lib/session/switchSystem';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useApp } from '../contexts/AppContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronUp, House, LogOut, Users } from 'lucide-react';
-import { getNavItems, getRoleProfile } from '../lib/auth';
+import { ChevronDown } from 'lucide-react';
+import { getNavItems } from '../lib/auth';
 import type { NavItem, NavSection } from '../lib/auth';
 import Navbar from './Navbar';
+import LogoMark from './shared/LogoMark';
 
 function isSection(entry: NavItem | NavSection): entry is NavSection {
   return 'type' in entry && entry.type === 'section';
@@ -25,9 +23,8 @@ const labelRevealClasses =
   'max-w-0 min-w-0 translate-x-2 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 ease-out group-hover:max-w-[160px] group-hover:translate-x-0 group-hover:opacity-100';
 const navClasses =
   'flex min-h-0 flex-1 flex-col space-y-2.5 overflow-y-auto overflow-x-hidden px-2 py-3 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar]:w-1.5';
-const footerClasses = 'shrink-0 border-t border-white/[0.08] bg-black/15 px-3 py-3';
-const footerButtonClasses =
-  'mx-auto flex h-9 w-9 items-center justify-center gap-0 rounded-lg text-sm font-medium transition-all duration-200 group-hover:mx-0 group-hover:w-full group-hover:justify-start group-hover:gap-3 group-hover:px-3.5';
+const footerClasses =
+  'flex min-h-14 shrink-0 items-center justify-center gap-0 border-t border-white/[0.08] bg-black/15 px-3 py-2.5 transition-all duration-300 group-hover:justify-start group-hover:gap-2.5';
 
 const navLinkClass = (isActive: boolean, indented: boolean) => {
   const base = `mx-auto flex h-10 w-10 items-center justify-center gap-0 rounded-md text-left text-sm font-medium tracking-tight outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-white/70 group-hover:justify-start group-hover:gap-3 group-hover:px-3 ${
@@ -137,14 +134,9 @@ function SidebarGroup({ section, expanded, pathname, onToggle, onItemClick }: Si
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useApp();
-  const sessionUser = useAuthStore((s) => s.user);
+  const { user } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
-
-  const initials = user?.fullName
-    ? user.fullName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
-    : 'AD';
 
   const navEntries = useMemo(() => getNavItems(user?.role ?? null), [user?.role]);
 
@@ -167,54 +159,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     const active = findActiveSection(location.pathname);
     if (active) setExpandedSection(active);
   }, [location.pathname, findActiveSection]);
-
-  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
-  const [accountMenuPosition, setAccountMenuPosition] = useState<{ left: number; bottom: number } | null>(null);
-  const accountMenuRef = useRef<HTMLDivElement | null>(null);
-  const accountMenuPanelRef = useRef<HTMLDivElement | null>(null);
-
-  // Close the account menu on an outside click or Escape.
-  useEffect(() => {
-    if (!isAccountMenuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (accountMenuRef.current?.contains(target) || accountMenuPanelRef.current?.contains(target)) return;
-      setIsAccountMenuOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsAccountMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isAccountMenuOpen]);
-
-  useEffect(() => {
-    setIsAccountMenuOpen(false);
-  }, [location.pathname]);
-
-  // The menu renders on <body> so the sidebar's overflow cannot clip it; it opens upward from the account button.
-  useEffect(() => {
-    if (!isAccountMenuOpen) {
-      setAccountMenuPosition(null);
-      return;
-    }
-    const updatePosition = () => {
-      const rect = accountMenuRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      setAccountMenuPosition({ left: rect.left, bottom: Math.max(8, window.innerHeight - rect.top + 8) });
-    };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
-  }, [isAccountMenuOpen]);
 
   const handleNavClick = (path: string) => {
     if (path === '#') return;
@@ -275,83 +219,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
+        {/* Spec bms/0031, as VRMS's SidebarFooter: a darker strip with the WeLinc mark and "WeLinc
+            Logistics". Profile, Sign out and the launcher moved to the top bar. */}
         <div className={footerClasses}>
-          {canSwitchSystem(sessionUser) && (
-            <button
-              type="button"
-              onClick={() => window.location.assign(switchSystemUrl())}
-              aria-label="Back to home"
-              title="Back to home"
-              className={`${footerButtonClasses} mb-1 text-white/70 hover:bg-white/[0.08] hover:text-white`}
-            >
-              <House aria-hidden="true" size={18} strokeWidth={1.8} />
-              <span className={labelRevealClasses}>Back to home</span>
-            </button>
-          )}
-
-          <div ref={accountMenuRef} className="relative mt-1">
-            {isAccountMenuOpen && accountMenuPosition && createPortal(
-              <div
-                ref={accountMenuPanelRef}
-                role="menu"
-                aria-label="Account menu"
-                className="fixed z-[70] w-56 rounded-lg border border-white/[0.12] bg-[#1a2158] p-1.5 shadow-lg"
-                style={{ left: accountMenuPosition.left, bottom: accountMenuPosition.bottom }}
-              >
-                <div className="border-b border-white/[0.08] px-2.5 py-2">
-                  <p className="truncate text-sm font-semibold text-white">{user?.fullName || 'username'}</p>
-                  <p className="truncate text-xs text-white/60">{user?.email || user?.role || 'Administrator'}</p>
-                </div>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="mt-1 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-white/80 transition-colors hover:bg-white/[0.08] hover:text-white"
-                  onClick={() => {
-                    setIsAccountMenuOpen(false);
-                    navigate(getRoleProfile(user?.role ?? 'Administrator'));
-                  }}
-                >
-                  <Users aria-hidden="true" size={16} strokeWidth={1.8} />
-                  <span>Profile</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-red-300 transition-colors hover:bg-red-500/15 hover:text-red-200"
-                  onClick={() => {
-                    setIsAccountMenuOpen(false);
-                    logout();
-                  }}
-                >
-                  <LogOut aria-hidden="true" size={16} strokeWidth={1.8} />
-                  <span>Sign out</span>
-                </button>
-              </div>,
-              document.body,
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsAccountMenuOpen((open) => !open)}
-              aria-label={`Account menu for ${user?.fullName || 'username'}`}
-              aria-expanded={isAccountMenuOpen}
-              title={user?.fullName || 'Account'}
-              className="flex w-full items-center justify-center gap-0 rounded-md p-1.5 transition-colors duration-200 hover:bg-white/[0.08] group-hover:justify-start group-hover:gap-3"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.12] text-xs font-bold text-white">
-                {initials}
-              </span>
-              <span className={labelRevealClasses}>
-                <span className="block max-w-[140px] truncate text-xs font-semibold leading-4 text-white">{user?.fullName || 'username'}</span>
-                <span className="block text-[10px] font-medium leading-3 text-white/55">{user?.role || 'Administrator'}</span>
-              </span>
-              <ChevronUp
-                aria-hidden="true"
-                size={14}
-                className={`ml-auto hidden text-white/55 transition-transform group-hover:block ${isAccountMenuOpen ? '' : 'rotate-180'}`}
-              />
-            </button>
-          </div>
+          <span aria-hidden="true" className="flex size-[26px] shrink-0 items-center justify-center rounded-md bg-white/[0.12]">
+            <LogoMark className="h-2.5 text-[#e8b800]" />
+          </span>
+          {/* VRMS's size here: its `text-small` (13px, line height 1.45), semibold. Inter is the app font. */}
+          <span className={`${labelRevealClasses} text-[13px] font-semibold leading-[1.45] text-white/[0.72]`}>WeLinc Logistics</span>
         </div>
       </aside>
 

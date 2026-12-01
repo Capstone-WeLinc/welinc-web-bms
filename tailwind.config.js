@@ -1,3 +1,5 @@
+import defaultTheme from 'tailwindcss/defaultTheme';
+
 export default {
   content: [
     "./index.html",
@@ -6,6 +8,10 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // Spec bms/0031: Inter is the whole app's font, as in VRMS; the usual system fonts follow it.
+      fontFamily: {
+        sans: ['Inter', ...defaultTheme.fontFamily.sans],
+      },
       colors: {
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',

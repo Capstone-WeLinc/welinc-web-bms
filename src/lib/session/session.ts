@@ -3,6 +3,7 @@ import api from '../api/axios';
 import { showToast } from './toast';
 import { useAuthStore } from '../../store/authStore';
 import type { User, UserRole, UserRoleAssignment } from './types';
+import { toSystemRoles } from './grantFields';
 import { afterBootRefused, BOOT_FLAG, refreshDelayMs, returnPath } from './bootGuard';
 import {
   activityDelayMs,
@@ -53,6 +54,9 @@ type RefreshAnswer = {
     roles: UserRoleAssignment[];
     /** Missing from an older welinc-auth: counts as none (spec 0007, AC-8). */
     systems?: string[];
+    /** Display only, for the system switcher (spec bms/0031); missing from an older welinc-auth. */
+    systemRoles?: unknown;
+    suiteAdmin?: unknown;
   };
 };
 
@@ -109,6 +113,8 @@ function toUser(answer: RefreshAnswer['user']): User {
     system: 'BMS',
     roles: answer.roles,
     systems: Array.isArray(answer.systems) ? answer.systems : [],
+    systemRoles: toSystemRoles(answer.systemRoles),
+    suiteAdmin: answer.suiteAdmin === true,
   };
 }
 
