@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/Dropdown';
 import { api } from '../../lib/api';
+import { usePostServicePage } from '../../lib/post-service-page';
 import { PROTECTIVE_MATERIALS } from '../../components/booking/CostSummary';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { notifyBookingStatusUpdated } from '../../lib/booking-sync';
@@ -170,8 +171,6 @@ function PostServiceDetails({ booking }: { booking: CustomerServiceBooking }) {
 }
 
 export default function CsPostService() {
-  const [bookings, setBookings] = useState<CustomerServiceBooking[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterTab>('All');
   const [dateFrom, setDateFrom] = useState('');
@@ -193,62 +192,32 @@ export default function CsPostService() {
   const completionNotesValidation = useMemo(() => validateCompletionText(completionNotes), [completionNotes]);
   const issueDetailsValidation = useMemo(() => validateCompletionText(issueDetails), [issueDetails]);
 
-  async function loadBookings() {
-    setLoading(true);
-    try {
-      const response = await api.get<CustomerServiceBooking[]>('/post-service');
-      setBookings(uniqueBookings(Array.isArray(response.data) ? response.data : []));
-    } catch (error: unknown) {
-      setBookings([]);
-      toast.error('Unable to load Post-Service records', {
-        description: getApiErrorMessage(error, 'Please try again.'),
-      });
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadBookings();
-  }, []);
+  // Spec bms/0038: one page at a time from the server, with this page's filters and counts
+  const list = usePostServicePage<CustomerServiceBooking>('cs', { search, tab: filter, dateFrom, dateTo }, currentPage, rowsPerPage, (error) => {
+    toast.error('Unable to load Post-Service records', {
+      description: getApiErrorMessage(error, 'Please try again.'),
+    });
+  });
+  const { loading } = list;
+  const loadBookings = list.reload;
 
   useEffect(() => {
     setCurrentPage(1);
   }, [search, filter, dateFrom, dateTo]);
 
-  const filteredBookings = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return bookings.filter((booking) => {
-      const searchValue = String(booking.bookingNo ?? '').toLowerCase();
-      const matchSearch = !query || searchValue.includes(query) || booking.client.toLowerCase().includes(query);
-
-      const matchFilter = filter === 'All'
-        || (filter === 'Completed' && booking.status === 'Completed')
-        || (filter === 'Pending Review' && getCustomerServiceStatus(booking) === 'Pending Review')
-        || (filter === 'Finalized' && getCustomerServiceStatus(booking) === 'Finalized')
-        || (filter === 'Issue Reported' && booking.issueReported === true);
-
-      const bookingDate = String(booking.date || '').slice(0, 10);
-      const matchDateRange = (!dateFrom || bookingDate >= dateFrom)
-        && (!dateTo || bookingDate <= dateTo);
-
-      return matchSearch && matchFilter && matchDateRange;
-    });
-  }, [bookings, search, filter, dateFrom, dateTo]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredBookings.length / rowsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedBookings = filteredBookings.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage);
-  const postServiceRecords = bookings.filter((booking) => !/^cancelled?$/i.test(String(booking.status).trim()));
+  const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
+  const safePage = list.page;
+  const paginatedBookings = list.items;
   const postServiceKpis = [
-    { label: 'Total Records', value: postServiceRecords.length, icon: ClipboardList, color: '#1a1f6e' },
-    { label: 'Pending Review', value: postServiceRecords.filter((booking) => getCustomerServiceStatus(booking) === 'Pending Review').length, icon: Clock3, color: '#f59e0b' },
-    { label: 'Finalized', value: postServiceRecords.filter((booking) => getCustomerServiceStatus(booking) === 'Finalized').length, icon: CheckCircle2, color: '#10b981' },
-    { label: 'Issues Reported', value: postServiceRecords.filter((booking) => booking.issueReported === true).length, icon: TriangleAlert, color: '#ef4444' },
+    { label: 'Total Records', value: list.counts.total, icon: ClipboardList, color: '#1a1f6e' },
+    { label: 'Pending Review', value: list.counts.pendingReview, icon: Clock3, color: '#f59e0b' },
+    { label: 'Finalized', value: list.counts.finalized, icon: CheckCircle2, color: '#10b981' },
+    { label: 'Issues Reported', value: list.counts.issues, icon: TriangleAlert, color: '#ef4444' },
   ];
 
-  function exportPDF() {
+  async function exportPDF() {
     try {
+      const filteredBookings = await list.allFiltered();
       const doc = new jsPDF('l', 'mm', 'a4');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(18);
@@ -280,6 +249,7 @@ export default function CsPostService() {
 
   async function exportExcel() {
     try {
+      const filteredBookings = await list.allFiltered();
       await exportPostServiceExcel(filteredBookings.map((booking) => ({
         bookingNo: booking.bookingNo || '-',
         client: booking.client || '-',
@@ -488,7 +458,7 @@ export default function CsPostService() {
           </table>
         </div>
 
-        <TablePagination page={safePage} totalPages={totalPages} totalItems={filteredBookings.length} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
+        <TablePagination page={safePage} totalPages={totalPages} totalItems={list.total} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
 
       <Dialog open={!!viewBooking} onOpenChange={() => setViewBooking(null)}>
