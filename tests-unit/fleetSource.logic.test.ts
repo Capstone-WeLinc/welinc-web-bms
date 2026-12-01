@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FRESH_FLEET, filterOptions, fleetUpdatedLabel, readAvailability } from '../src/lib/fleet-source.ts';
+import { FRESH_FLEET, availabilityPageUrl, filterOptions, fleetUpdatedLabel, readAvailability, readAvailabilityPage } from '../src/lib/fleet-source.ts';
 
 // Spec bms/0026: the availability page's fleet source, the offline label and the filter options.
 
@@ -31,4 +31,28 @@ test('fleetUpdatedLabel shows Manila time like "Nov 21, 9:40 AM"', () => {
 test('filterOptions lists each garage or truck type once, sorted, after "All"', () => {
   assert.deepEqual(filterOptions(['Valenzuela', 'Bulacan', 'Valenzuela', ' Bulacan ', '', null, undefined]), ['All', 'Bulacan', 'Valenzuela']);
   assert.deepEqual(filterOptions([]), ['All']);
+});
+
+// Spec bms/0032: one page of trucks, searched and filtered on the server.
+
+test('availabilityPageUrl asks for one page and sends only the filters in use', () => {
+  const all = { page: 2, pageSize: 12, search: '', status: 'All', garage: 'All', type: 'All' };
+  assert.equal(availabilityPageUrl(all), '/bms/config/vehicles/availability?include=fleet&page=2&pageSize=12');
+  assert.equal(
+    availabilityPageUrl({ ...all, page: 1, search: 'Elf & co', status: 'Under Repair', garage: 'North', type: '10ft. Closed Van' }),
+    '/bms/config/vehicles/availability?include=fleet&page=1&pageSize=12&search=Elf+%26+co&status=Under+Repair&garage=North&type=10ft.+Closed+Van',
+  );
+});
+
+test('readAvailabilityPage reads the page, the count and the filter menus', () => {
+  const fleet = { offline: false, updatedAt: null };
+  assert.deepEqual(
+    readAvailabilityPage({ vehicles: [{ plate: 'abc 1' }], fleet, total: 30, page: 3, garages: ['North'], types: ['Van'] }, plate),
+    { vehicles: ['ABC 1'], fleet, total: 30, page: 3, garages: ['North'], types: ['Van'] },
+  );
+});
+
+test('readAvailabilityPage reads an older plain list as one page holding everything', () => {
+  assert.deepEqual(readAvailabilityPage([{ plate: 'a' }, { plate: 'b' }], plate), { vehicles: ['A', 'B'], fleet: FRESH_FLEET, total: 2, page: null, garages: [], types: [] });
+  assert.deepEqual(readAvailabilityPage(null, plate), { vehicles: [], fleet: FRESH_FLEET, total: 0, page: null, garages: [], types: [] });
 });
