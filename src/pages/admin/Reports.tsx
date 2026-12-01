@@ -67,52 +67,25 @@ interface Booking {
   garage?: string;
 }
 
-interface DailySalesRecord {
-  id: string;
-  date: string;
-  status?: string;
-  reportStatus?: string;
-  bookingId?: string;
-  bookingNo?: string;
-  plateNumber?: string;
-  cashPayment?: string | number;
-  bdoPayment?: string | number;
-  gcashPayment?: string | number;
-  xenditPayment?: string | number;
-  totalDailySales?: string | number;
+/** GET /reports/daily (spec bms/0036): today's bookings, verified payments, and jobs completed through today's sales. */
+interface DailyReportData {
+  today: string;
+  /** Today's bookings matching the filters, all statuses, newest first. */
+  bookings: Booking[];
+  /** Verified payments (net of refunds) for today's active bookings, by method. */
+  payments: { cash: number; bdo: number; gcash: number; xendit: number };
+  /** Bookings, of any date, with a verified sales row above zero today. */
+  completedFromSales: string[];
 }
 
-interface DispatchAssignment {
-  bookingUuid: string;
-  vehicleId: string | null;
-  driverId: string | null;
-  helperIds: string[];
-  serviceDate: string;
-  state: string;
-  dispatchTime?: string | null;
-  updatedAt?: string;
-}
-
-interface ReportJobOrder {
-  bookingId?: string;
-  bookingIdAlias?: string;
-  bookingUuid?: string;
-  serviceDate?: string;
-  status?: string;
-  state?: string;
-  truck?: string;
-  updatedAt?: string;
-  vehicle?: { plateNumber?: string; plate?: string };
-}
-
-interface PostServiceRecord {
-  bookingId?: string;
-  bookingNo?: string;
-  date?: string;
-  status?: string;
-  postServiceStatus?: string;
-  arrivalTime?: string | null;
-  finalizedAt?: string | null;
+/** GET /reports/monthly (spec bms/0036): trips, booking statuses and verified sales, counted by month on the server. */
+interface MonthlyReportData {
+  trips: { byMonth: Record<string, number>; total: number; upcoming: number; byService: { name: string; value: number }[] };
+  statuses: { status: string; count: number }[];
+  sales: {
+    byMonth: { month: string; revenue: number; cash: number; bdo: number; gcash: number; xendit: number; paidTrips: number }[];
+    total: { revenue: number; cash: number; bdo: number; gcash: number; xendit: number; paidTrips: number };
+  };
 }
 
 interface Vehicle {
@@ -242,23 +215,22 @@ function getPresetRange(preset: RangePreset) {
 
 export default function Reports() {
   const { user } = useApp();
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [jobOrders, setJobOrders] = useState<ReportJobOrder[]>([]);
-  const [dispatchAssignments, setDispatchAssignments] = useState<DispatchAssignment[]>([]);
-  const [postServiceRecords, setPostServiceRecords] = useState<PostServiceRecord[]>([]);
-  const [assignmentLoadError, setAssignmentLoadError] = useState(false);
-  const [jobOrderLoadError, setJobOrderLoadError] = useState(false);
-  const [postServiceLoadError, setPostServiceLoadError] = useState(false);
+  // Spec bms/0036: the Daily and Monthly reports arrive counted from the analytics service;
+  // the page no longer downloads every booking, assignment, job order, post-service record and sale.
+  const [daily, setDaily] = useState<DailyReportData | null>(null);
+  const [dailyError, setDailyError] = useState(false);
+  const [monthly, setMonthly] = useState<MonthlyReportData | null>(null);
+  const [monthlyError, setMonthlyError] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const reportRequestId = useRef(0);
   const [crewLoadError, setCrewLoadError] = useState(false);
   const [vehicleLoadError, setVehicleLoadError] = useState(false);
-  const [dailySalesRecords, setDailySalesRecords] = useState<DailySalesRecord[]>([]);
-  const [dailySalesLoadError, setDailySalesLoadError] = useState(false);
-  const [bookingLoadError, setBookingLoadError] = useState(false);
   const [monthlyRange, setMonthlyRange] = useState<6 | 12 | 24>(12);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [drivers, setDrivers] = useState<Driver[]>([]);
   const [helpers, setHelpers] = useState<HelperResource[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [resourcesLoaded, setResourcesLoaded] = useState(false);
+  const [firstReportLoaded, setFirstReportLoaded] = useState(false);
+  const loading = !resourcesLoaded || !firstReportLoaded;
 
   const { start: defaultStart, end: defaultEnd } = getDefaultRange();
   const [dateFrom, setDateFrom] = useState(defaultStart);
@@ -271,6 +243,9 @@ export default function Reports() {
   const [forecastHorizon, setForecastHorizon] = useState<ForecastHorizon>('30days');
   const [reportType, setReportType] = useState<'daily' | 'operational' | 'monthly' | 'forecast'>('daily');
   const [activeSection, setActiveSection] = useState<'daily' | 'operational' | 'monthly' | 'forecast'>('daily');
+  // The Daily Report's bookings and payments come in one answer, as do the Monthly Report's trips and sales.
+  const bookingLoadError = dailyError;
+  const dailySalesLoadError = activeSection === 'monthly' ? monthlyError : dailyError;
 
   const [forecast, setForecast] = useState<ForecastDashboard | null>(null);
   const [forecastLoading, setForecastLoading] = useState(false);
@@ -286,7 +261,6 @@ export default function Reports() {
 
   const reportRef = useRef<HTMLDivElement>(null);
   const dataLoadInFlight = useRef(false);
-  const dataHasLoaded = useRef(false);
   const autoSavedReportKeys = useRef(new Set<string>());
   const forecastRequestId = useRef(0);
   // The forecast tab has no filter bar: it always learns from the last 12 months of all bookings.
@@ -298,10 +272,11 @@ export default function Reports() {
   useEffect(() => {
     void loadData();
     void loadSavedReports();
+    const refresh = () => { void loadData(); setRefreshTick((tick) => tick + 1); };
     const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void loadData();
+      if (document.visibilityState === 'visible') refresh();
     };
-    const refreshInterval = window.setInterval(() => void loadData(), 15_000);
+    const refreshInterval = window.setInterval(refresh, 15_000);
     window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
@@ -341,56 +316,50 @@ export default function Reports() {
   // DemandForecastDashboard). Changing the period clears the old result above, so
   // a new forecast is only run when asked for.
 
+  /** The fleet and crew lists (small): the filters, today's free trucks and helpers. */
   async function loadData() {
     if (dataLoadInFlight.current) return;
     dataLoadInFlight.current = true;
-    if (!dataHasLoaded.current) setLoading(true);
     try {
-      const [bookingResult, vehiclesResult, driversResult, helpersResult, assignmentsResult, salesResult, jobOrdersResult, postServiceResult] = await Promise.all([
-        api.get<Booking[]>('/booking')
-          .then((r) => ({ bookings: r.data ?? [], error: false }))
-          .catch(() => ({ bookings: [] as Booking[], error: true })),
+      const [vehiclesResult, driversResult, helpersResult] = await Promise.all([
         api.get<Vehicle[]>('/bms/config/vehicles').then((r) => ({ rows: r.data ?? [], error: false })).catch(() => ({ rows: [] as Vehicle[], error: true })),
         api.get<Driver[]>('/bms/config/drivers').then((r) => ({ rows: r.data ?? [], error: false })).catch(() => ({ rows: [] as Driver[], error: true })),
         api.get<HelperResource[]>('/bms/config/helpers').then((r) => ({ rows: r.data ?? [], error: false })).catch(() => ({ rows: [] as HelperResource[], error: true })),
-        api.get<DispatchAssignment[]>('/dispatch/assignments')
-          .then((r) => ({ assignments: r.data ?? [], error: false }))
-          .catch(() => ({ assignments: [] as DispatchAssignment[], error: true })),
-        api.get<DailySalesRecord[]>('/daily-sales')
-          .then((r) => ({ records: r.data ?? [], error: false }))
-          .catch(() => ({ records: [], error: true })),
-        api.get<ReportJobOrder[]>('/job-order')
-          .then((r) => ({ rows: r.data ?? [], error: false }))
-          .catch(() => ({ rows: [] as ReportJobOrder[], error: true })),
-        api.get<PostServiceRecord[]>('/post-service')
-          .then((r) => ({ rows: r.data ?? [], error: false }))
-          .catch(() => ({ rows: [] as PostServiceRecord[], error: true })),
       ]);
-      setBookings(bookingResult.bookings);
-      setBookingLoadError(bookingResult.error);
-      setJobOrders(jobOrdersResult.rows);
       setVehicles(vehiclesResult.rows);
       setVehicleLoadError(vehiclesResult.error);
-      setDrivers(driversResult.rows);
       setHelpers(helpersResult.rows);
-      setDispatchAssignments(assignmentsResult.assignments);
-      setAssignmentLoadError(assignmentsResult.error);
-      setJobOrderLoadError(jobOrdersResult.error);
-      setPostServiceRecords(postServiceResult.rows);
-      setPostServiceLoadError(postServiceResult.error);
       setCrewLoadError(driversResult.error || helpersResult.error);
-      setDailySalesRecords(salesResult.records);
-      setDailySalesLoadError(salesResult.error);
-      if (bookingResult.error) toast.error('Unable to load bookings for daily report KPIs');
-      if (salesResult.error) toast.error('Unable to load verified collection data for payment tracking');
     } catch {
       toast.error('Failed to load report data');
     } finally {
-      dataHasLoaded.current = true;
-      setLoading(false);
+      setResourcesLoaded(true);
       dataLoadInFlight.current = false;
     }
   }
+
+  // The open report, counted on the server (spec bms/0036). Reloaded with the page's 15-second refresh.
+  useEffect(() => {
+    if (activeSection !== 'daily' && activeSection !== 'monthly') {
+      setFirstReportLoaded(true);
+      return;
+    }
+    const requestId = ++reportRequestId.current;
+    const current = () => requestId === reportRequestId.current;
+    const filters = { serviceId: selectedService, vehicleId: selectedVehicleId };
+    const request = activeSection === 'daily'
+      ? api.get<DailyReportData>('/reports/daily', { params: filters }).then((r) => {
+        if (current()) { setDaily(r.data); setDailyError(false); }
+      }).catch(() => {
+        if (current()) { setDailyError(true); toast.error('Unable to load bookings and payments for the daily report'); }
+      })
+      : api.get<MonthlyReportData>('/reports/monthly', { params: { from: dateFrom, to: dateTo, ...filters } }).then((r) => {
+        if (current()) { setMonthly(r.data); setMonthlyError(false); }
+      }).catch(() => {
+        if (current()) { setMonthlyError(true); toast.error('Unable to load trips and verified sales for the monthly report'); }
+      });
+    void request.finally(() => { if (current()) setFirstReportLoaded(true); });
+  }, [activeSection, selectedService, selectedVehicleId, dateFrom, dateTo, refreshTick]);
 
   async function loadSavedReports() {
     setSavedReportsLoading(true);
@@ -405,46 +374,13 @@ export default function Reports() {
   }
 
   async function saveCurrentReport() {
+    if (!reportSnapshot) {
+      toast.error('The report is still loading. Try again in a moment.');
+      return;
+    }
     setSavingReport(true);
     try {
-      const periodKey = reportType === 'daily' ? dateFrom : reportType === 'monthly' ? dateFrom.slice(0, 4) : `${dateFrom}:${dateTo}`;
-      await api.post('/reports/save', {
-        reportType,
-        periodKey,
-        garage: garage === 'All' ? null : garage,
-        kpis: {
-          ...(reportType === 'forecast' && forecast ? {
-            predictedBookings: forecast.demand?.totalForecast ?? null,
-            forecastPeriod: `${forecast.params.forecastStart}:${forecast.params.forecastEnd}`,
-            historicalBookingsUsed: forecast.dataQuality.trainingBookings,
-            mae: forecast.evaluation.backtest.mae,
-            mape: forecast.evaluation.backtest.mape,
-          } : {
-            totalBookings: kpis.total,
-            completedJobs: reportType === 'operational' ? operationalSnapshot.completedBookings : kpis.completed,
-            totalRevenue: kpis.revenue,
-          }),
-        },
-        series: {
-          bookingAnalytics,
-          revenueAnalytics,
-          serviceDistribution,
-          vehicleAssignmentCounts: fleetUtilization,
-          operationalMetrics: operationalSnapshot,
-          jobOrderStatusDistribution,
-          vehicleStatus: operationalData.snapshot?.vehicles ?? null,
-          ...(reportType === 'forecast' && forecast ? { demandForecast: forecast } : {}),
-        },
-        rawMetrics: {
-          dateFrom,
-          dateTo,
-          service: selectedService,
-          vehicleId: selectedVehicleId,
-          filteredCount: filteredBookings.length,
-          dispatchAssignmentCount: filteredAssignments.length,
-          postServiceRecordCount: filteredPostServiceRecords.length,
-        },
-      });
+      await api.post('/reports/save', { reportType, garage: garage === 'All' ? null : garage, ...reportSnapshot });
       toast.success('Report saved to database');
       await loadSavedReports();
     } catch {
@@ -505,156 +441,9 @@ export default function Reports() {
   loadAiInsightsRef.current = loadAiInsights;
   const loadAiInsightsCallback = useCallback((force?: boolean) => { void loadAiInsightsRef.current(force); }, []);
 
-  const vehicleByBooking = useMemo(() => {
-    const byBooking = new Map<string, string>();
-    dispatchAssignments.forEach((assignment) => {
-      if (assignment.vehicleId && assignment.state?.toUpperCase() === 'CONFIRMED') {
-        byBooking.set(assignment.bookingUuid, assignment.vehicleId);
-      }
-    });
-    return byBooking;
-  }, [dispatchAssignments]);
-
-  const bookingsByReference = useMemo(() => {
-    const byReference = new Map<string, Booking>();
-    bookings.forEach((booking) => [booking.id, booking.bookingId, booking.bookingNo].forEach((key) => {
-      if (key) byReference.set(key, booking);
-    }));
-    return byReference;
-  }, [bookings]);
-
-  const filteredBookings = useMemo(() => {
-    return bookings.filter((b) => {
-      const bookingDate = b.date?.slice(0, 10);
-      const matchDate = (!dateFrom || bookingDate >= dateFrom) && (!dateTo || bookingDate <= dateTo);
-      const matchService = selectedService === 'All' || b.service === selectedService;
-      const matchVehicle = selectedVehicleId === 'All' || vehicleByBooking.get(b.id) === selectedVehicleId;
-      return matchDate && matchService && matchVehicle;
-    });
-  }, [bookings, dateFrom, dateTo, selectedService, selectedVehicleId, vehicleByBooking]);
-  const filteredBookingIds = useMemo(() => new Set(filteredBookings.map((booking) => booking.id)), [filteredBookings]);
-  const filteredPostServiceRecords = useMemo(() => postServiceRecords.filter((record) => {
-    const booking = bookingsByReference.get(record.bookingId || '') || bookingsByReference.get(record.bookingNo || '');
-    return Boolean(booking && filteredBookingIds.has(booking.id));
-  }), [postServiceRecords, bookingsByReference, filteredBookingIds]);
-
-  const kpis = useMemo(() => {
-    const total = filteredBookings.length;
-    const completed = filteredBookings.filter((b) => b.status === 'Completed').length;
-    const revenue = filteredBookings.reduce((sum, b) => sum + toNumber(b.amount), 0);
-    return { total, completed, revenue };
-  }, [filteredBookings]);
-
-  const bookingAnalytics = useMemo(() => {
-    if (!dateFrom || !dateTo) return [];
-    const dayMs = 86400000;
-    const start = new Date(`${dateFrom}T00:00:00`);
-    const end = new Date(`${dateTo}T00:00:00`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return [];
-    const totalDays = Math.min(60, Math.round((end.getTime() - start.getTime()) / dayMs) + 1);
-    const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
-
-    const matchServiceGarage = (b: Booking) =>
-      (selectedService === 'All' || b.service === selectedService) &&
-      (selectedVehicleId === 'All' || vehicleByBooking.get(b.id) === selectedVehicleId);
-
-    const current = new Map<string, number>();
-    const previous = new Map<string, number>();
-    for (let i = 0; i < totalDays; i++) {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      current.set(fmt(d), 0);
-      const p = new Date(start);
-      p.setDate(start.getDate() - totalDays + i);
-      previous.set(fmt(p), 0);
-    }
-    const prevStart = new Date(start);
-    prevStart.setDate(start.getDate() - totalDays);
-
-    bookings.forEach((b) => {
-      if (!matchServiceGarage(b)) return;
-      const d = new Date(b.date);
-      if (Number.isNaN(d.getTime())) return;
-      const key = fmt(d);
-      if (current.has(key)) {
-        current.set(key, (current.get(key) || 0) + 1);
-      } else if (d >= prevStart && d < start && previous.has(key)) {
-        previous.set(key, (previous.get(key) || 0) + 1);
-      }
-    });
-
-    const labels = Array.from(current.keys());
-    return labels.map((label) => ({
-      label,
-      current: current.get(label) || 0,
-      previous: previous.get(label) || 0,
-    }));
-  }, [bookings, dateFrom, dateTo, selectedService, selectedVehicleId]);
-
-  const revenueAnalytics = useMemo(() => {
-    if (!dateFrom || !dateTo) return [];
-    const dayMs = 86400000;
-    const start = new Date(`${dateFrom}T00:00:00`);
-    const end = new Date(`${dateTo}T00:00:00`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return [];
-    const totalDays = Math.min(60, Math.round((end.getTime() - start.getTime()) / dayMs) + 1);
-    const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
-    const buckets: Record<string, number> = {};
-    for (let i = 0; i < totalDays; i++) {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      buckets[fmt(d)] = 0;
-    }
-    filteredBookings.forEach((b) => {
-      const d = new Date(b.date);
-      if (Number.isNaN(d.getTime())) return;
-      const key = fmt(d);
-      if (key in buckets) {
-        buckets[key] += toNumber(b.amount);
-      }
-    });
-    return Object.keys(buckets).map((label) => ({ label, revenue: buckets[label] }));
-  }, [filteredBookings, dateFrom, dateTo]);
-
-  const serviceDistribution = useMemo(() => {
-    const map = new Map<string, number>();
-    filteredBookings.forEach((b) => {
-      const key = b.service || 'Unknown';
-      map.set(key, (map.get(key) || 0) + 1);
-    });
-    return Array.from(map.entries()).map(([name, value]) => ({ name, value }));
-  }, [filteredBookings]);
-
-  const fleetUtilization = useMemo(() => {
-    const counts = new Map<string, number>();
-    dispatchAssignments.filter((assignment) => {
-      if (assignment.state?.toUpperCase() !== 'CONFIRMED' || !assignment.vehicleId) return false;
-      const booking = bookingsByReference.get(assignment.bookingUuid);
-      if (!booking || !filteredBookingIds.has(booking.id)) return false;
-      const serviceDate = (assignment.serviceDate || booking?.date || '').slice(0, 10);
-      if (dateFrom && serviceDate < dateFrom) return false;
-      if (dateTo && serviceDate > dateTo) return false;
-      if (selectedService !== 'All' && booking?.service !== selectedService) return false;
-      if (selectedVehicleId !== 'All' && assignment.vehicleId !== selectedVehicleId) return false;
-      return true;
-    })
-      .forEach((assignment) => {
-        const vehicle = vehicles.find((item) => item.id === assignment.vehicleId);
-        const name = vehicle?.alias || vehicle?.plateNumber || 'Unlisted vehicle';
-        counts.set(name, (counts.get(name) || 0) + 1);
-      });
-    return Array.from(counts, ([name, assignedJobs]) => ({ name, assignedJobs }));
-  }, [dispatchAssignments, vehicles, bookingsByReference, filteredBookingIds, dateFrom, dateTo, selectedService, selectedVehicleId]);
-
   // Daily report computations. Everything here is about bookings scheduled for today (Manila).
-  const todayBookings = useMemo(() => {
-    const todayKey = getManilaDateInputValue();
-    return bookings
-      .filter((booking) => booking.date?.slice(0, 10) === todayKey
-        && (selectedService === 'All' || booking.service === selectedService)
-        && (selectedVehicleId === 'All' || vehicleByBooking.get(booking.id) === selectedVehicleId))
-      .sort((a, b) => (timeToMinutes(a.preferredTime) ?? 24 * 60) - (timeToMinutes(b.preferredTime) ?? 24 * 60));
-  }, [bookings, selectedService, selectedVehicleId, vehicleByBooking]);
+  const todayBookings = useMemo(() => [...(daily?.bookings ?? [])]
+    .sort((a, b) => (timeToMinutes(a.preferredTime) ?? 24 * 60) - (timeToMinutes(b.preferredTime) ?? 24 * 60)), [daily]);
 
   const salesByService = useMemo(() => {
     const map = new Map<string, { service: string; amount: number; count: number }>();
@@ -705,112 +494,32 @@ export default function Reports() {
   }, [todayBookings, freeTrucks]);
 
   const paymentTracking = useMemo(() => {
-    const todayKey = getManilaDateInputValue();
-    const activeTodayBookings = bookings.filter((booking) => booking.date?.slice(0, 10) === todayKey
-      && normalizeBookingStatus(booking.status) !== 'Cancelled'
-      && (selectedService === 'All' || booking.service === selectedService)
-      && (selectedVehicleId === 'All' || vehicleByBooking.get(booking.id) === selectedVehicleId));
-    const activeTodayKeys = new Set(activeTodayBookings.flatMap((booking) => [booking.id, booking.bookingId, booking.bookingNo].filter((key): key is string => Boolean(key))));
-    const bookingKeys = new Map<string, Booking>();
-    bookings.forEach((booking) => [booking.id, booking.bookingId, booking.bookingNo].forEach((key) => {
-      if (key) bookingKeys.set(key, booking);
-    }));
-    const selectedVehicle = vehicles.find((vehicle) => vehicle.id === selectedVehicleId);
-    const totals = { cash: 0, bdo: 0, gcash: 0, xendit: 0 };
-    dailySalesRecords.forEach((record) => {
-      const booking = bookingKeys.get(record.bookingId ?? '') ?? bookingKeys.get(record.bookingNo ?? '');
-      if (!booking || !activeTodayKeys.has(booking.id)) return;
-      if (selectedService !== 'All' && booking.service !== selectedService) return;
-      if (selectedVehicleId !== 'All' && vehicleByBooking.get(booking.id) !== selectedVehicleId && record.plateNumber !== selectedVehicle?.plateNumber) return;
-      totals.cash += toNumber(record.cashPayment);
-      totals.bdo += toNumber(record.bdoPayment);
-      totals.gcash += toNumber(record.gcashPayment);
-      totals.xendit += toNumber(record.xenditPayment);
-    });
-    const sales = activeTodayBookings.reduce((sum, booking) => sum + toNumber(booking.amount), 0);
+    const totals = daily?.payments ?? { cash: 0, bdo: 0, gcash: 0, xendit: 0 };
+    const sales = (daily?.bookings ?? []).filter((booking) => normalizeBookingStatus(booking.status) !== 'Cancelled')
+      .reduce((sum, booking) => sum + toNumber(booking.amount), 0);
     const collected = totals.cash + totals.bdo + totals.gcash + totals.xendit;
     return { ...totals, sales, collected, outstanding: Math.max(0, sales - collected) };
-  }, [bookings, dailySalesRecords, selectedService, selectedVehicleId, vehicles, vehicleByBooking]);
+  }, [daily]);
 
   const dailyKpis = useMemo(() => {
-    const todayKey = getManilaDateInputValue();
-    const todayBookings = bookings.filter((booking) => booking.date?.slice(0, 10) === todayKey
-      && normalizeBookingStatus(booking.status) !== 'Cancelled'
-      && (selectedService === 'All' || booking.service === selectedService)
-      && (selectedVehicleId === 'All' || vehicleByBooking.get(booking.id) === selectedVehicleId));
-    const totalSales = todayBookings.reduce((sum, booking) => sum + toNumber(booking.amount), 0);
-    const bookingsToday = todayBookings.length;
-    const pendingPlotting = todayBookings.filter((booking) => booking.status === 'For Plotting').length;
-    const codCollected = paymentTracking.cash;
-    const onlinePayments = paymentTracking.bdo + paymentTracking.gcash + paymentTracking.xendit;
-    const pendingCollections = paymentTracking.outstanding;
-    const salesBookingKeys = new Set(dailySalesRecords.flatMap((record) => {
-      if (String(record.date || '').slice(0, 10) !== todayKey
-        || (record.status !== 'Submitted' && record.reportStatus !== 'Submitted')
-        || toNumber(record.totalDailySales) <= 0) return [];
-      return [record.bookingId, record.bookingNo].filter((key): key is string => Boolean(key));
-    }));
-    const completedInSalesReport = bookings.filter((booking) => normalizeBookingStatus(booking.status) !== 'Cancelled'
-      && (selectedService === 'All' || booking.service === selectedService)
-      && (selectedVehicleId === 'All' || vehicleByBooking.get(booking.id) === selectedVehicleId)
-      && [booking.id, booking.bookingId, booking.bookingNo].some((key) => key && salesBookingKeys.has(key)));
+    const todays = daily?.bookings ?? [];
+    const active = todays.filter((booking) => normalizeBookingStatus(booking.status) !== 'Cancelled');
+    const totalSales = active.reduce((sum, booking) => sum + toNumber(booking.amount), 0);
     const completedJobs = new Set([
-      ...todayBookings.filter((booking) => normalizeBookingStatus(booking.status) === 'Completed').map((booking) => booking.id),
-      ...completedInSalesReport.map((booking) => booking.id),
+      ...active.filter((booking) => normalizeBookingStatus(booking.status) === 'Completed').map((booking) => booking.id),
+      ...(daily?.completedFromSales ?? []),
     ]).size;
-    const cancelledJobs = bookings.filter((booking) => booking.date?.slice(0, 10) === todayKey
-      && normalizeBookingStatus(booking.status) === 'Cancelled'
-      && (selectedService === 'All' || booking.service === selectedService)
-      && (selectedVehicleId === 'All' || vehicleByBooking.get(booking.id) === selectedVehicleId)).length;
     return {
       totalSales,
-      bookingsToday,
-      pendingPlotting,
-      codCollected,
-      onlinePayments,
-      pendingCollections,
+      bookingsToday: active.length,
+      pendingPlotting: active.filter((booking) => booking.status === 'For Plotting').length,
+      codCollected: paymentTracking.cash,
+      onlinePayments: paymentTracking.bdo + paymentTracking.gcash + paymentTracking.xendit,
+      pendingCollections: paymentTracking.outstanding,
       completedJobs,
-      cancelledJobs,
+      cancelledJobs: todays.filter((booking) => normalizeBookingStatus(booking.status) === 'Cancelled').length,
     };
-  }, [bookings, dailySalesRecords, selectedService, selectedVehicleId, paymentTracking, vehicleByBooking]);
-
-  // Operational metrics use the owning dispatch/completion records. A missing
-  // source is represented as unavailable rather than as a zero or an estimate.
-  const filteredAssignments = useMemo(() => dispatchAssignments.filter((assignment) => {
-    if (assignment.state?.toUpperCase() !== 'CONFIRMED') return false;
-    const booking = bookingsByReference.get(assignment.bookingUuid);
-    if (!booking || !filteredBookingIds.has(booking.id)) return false;
-    const serviceDate = (assignment.serviceDate || booking?.date || '').slice(0, 10);
-    if (dateFrom && serviceDate < dateFrom) return false;
-    if (dateTo && serviceDate > dateTo) return false;
-    if (selectedService !== 'All' && booking?.service !== selectedService) return false;
-    if (selectedVehicleId !== 'All' && assignment.vehicleId !== selectedVehicleId) return false;
-    return true;
-  }), [dispatchAssignments, bookingsByReference, filteredBookingIds, dateFrom, dateTo, selectedService, selectedVehicleId]);
-
-  const filteredJobOrders = useMemo(() => jobOrders.filter((jobOrder) => {
-    const booking = bookingsByReference.get(jobOrder.bookingUuid || jobOrder.bookingId || jobOrder.bookingIdAlias || '');
-    const serviceDate = (jobOrder.serviceDate || booking?.date || '').slice(0, 10);
-    if (dateFrom && serviceDate < dateFrom) return false;
-    if (dateTo && serviceDate > dateTo) return false;
-    if (selectedService !== 'All' && booking?.service !== selectedService) return false;
-    if (selectedVehicleId !== 'All') {
-      const assignedVehicle = jobOrder.bookingUuid ? vehicleByBooking.get(jobOrder.bookingUuid) : undefined;
-      if (assignedVehicle !== selectedVehicleId) return false;
-    }
-    return ['pending', 'distributed'].includes(String(jobOrder.status || '').trim().toLowerCase());
-  }), [jobOrders, bookingsByReference, dateFrom, dateTo, selectedService, selectedVehicleId, vehicleByBooking]);
-
-  const jobOrderStatusDistribution = useMemo(() => {
-    const counts = new Map<string, number>([['Pending', 0], ['Distributed', 0]]);
-    filteredJobOrders.forEach((jobOrder) => {
-      const status = String(jobOrder.status || '').trim().toLowerCase();
-      if (status === 'pending') counts.set('Pending', (counts.get('Pending') || 0) + 1);
-      if (status === 'distributed') counts.set('Distributed', (counts.get('Distributed') || 0) + 1);
-    });
-    return Array.from(counts, ([name, value]) => ({ name, value }));
-  }, [filteredJobOrders]);
-
+  }, [daily, paymentTracking]);
 
   // Operational Report figures come from GET /reports/operational and /reports/resources-snapshot
   // (see components/reports/operational). This snapshot feeds Save and the automatic save.
@@ -835,51 +544,7 @@ export default function Reports() {
   }, [operationalData]);
 
   // Monthly report computations. Revenue and payment methods come from verified
-  // Daily Sales rows; trip counts continue to come from bookings.
-  const monthlyEligibleBookings = useMemo(() => bookings.filter((booking) =>
-    (selectedService === 'All' || booking.service === selectedService) &&
-    (selectedVehicleId === 'All' || vehicleByBooking.get(booking.id) === selectedVehicleId)
-  ), [bookings, selectedService, selectedVehicleId, vehicleByBooking]);
-
-  const monthlySalesRecords = useMemo(() => {
-    if (!dateFrom || !dateTo) return [] as DailySalesRecord[];
-    const bookingKeys = new Set(monthlyEligibleBookings.flatMap((booking) =>
-      [booking.id, booking.bookingId, booking.bookingNo].filter((key): key is string => Boolean(key))
-    ));
-    return dailySalesRecords.filter((record) => {
-      const recordDate = String(record.date || '').slice(0, 10);
-      const linked = [record.bookingId, record.bookingNo].some((key) => key && bookingKeys.has(key));
-      return linked && recordDate >= dateFrom && recordDate <= dateTo;
-    });
-  }, [dailySalesRecords, monthlyEligibleBookings, dateFrom, dateTo]);
-
-  // Trips are non-cancelled bookings whose service date has arrived (up to today, Manila).
-  // Later bookings in the window are counted separately as upcoming, never as trips.
-  const monthlyToday = getManilaDateInputValue();
-  const monthlyTripBookings = useMemo(() => filteredBookings.filter((booking) =>
-    normalizeBookingStatus(booking.status) !== 'Cancelled' && (booking.date || '').slice(0, 10) <= monthlyToday
-  ), [filteredBookings, monthlyToday]);
-  const monthlyUpcomingTrips = useMemo(() => filteredBookings.filter((booking) =>
-    normalizeBookingStatus(booking.status) !== 'Cancelled' && (booking.date || '').slice(0, 10) > monthlyToday
-  ).length, [filteredBookings, monthlyToday]);
-
-  /** The booking a verified sales row belongs to, so payments can be counted per booking. */
-  const monthlyBookingKeyOf = useMemo(() => {
-    const byKey = new Map<string, string>();
-    monthlyEligibleBookings.forEach((booking) => [booking.id, booking.bookingId, booking.bookingNo].forEach((key) => { if (key) byKey.set(key, booking.id); }));
-    return (record: DailySalesRecord) => byKey.get(record.bookingId ?? '') ?? byKey.get(record.bookingNo ?? '') ?? null;
-  }, [monthlyEligibleBookings]);
-
-  /** Bookings whose verified payments (net of refunds) are above zero, among the given sales rows. */
-  const countPaidBookings = useCallback((records: DailySalesRecord[]) => {
-    const net = new Map<string, number>();
-    records.forEach((record) => {
-      const key = monthlyBookingKeyOf(record);
-      if (key) net.set(key, (net.get(key) ?? 0) + toNumber(record.totalDailySales));
-    });
-    return [...net.values()].filter((value) => value > 0).length;
-  }, [monthlyBookingKeyOf]);
-
+  // Daily Sales rows; trip counts continue to come from bookings. Both are counted on the server.
   const monthlyData = useMemo(() => {
     if (!dateFrom || !dateTo) return { months: [], latestMonth: null, previousMonth: null };
     const start = new Date(`${dateFrom}T00:00:00`);
@@ -899,139 +564,135 @@ export default function Reports() {
       });
       cursor.setMonth(cursor.getMonth() + 1);
     }
-    const monthOf = (day: string) => {
-      const date = new Date(`${day.slice(0, 10)}T00:00:00`);
-      return Number.isNaN(date.getTime()) ? undefined : months.find((m) => m.year === date.getFullYear() && m.month === date.getMonth());
-    };
-
-    const recordsByMonth = new Map<(typeof months)[number], DailySalesRecord[]>();
-    monthlySalesRecords.forEach((record) => {
-      const month = monthOf(String(record.date || ''));
-      if (!month) return;
-      month.revenue += toNumber(record.totalDailySales);
-      recordsByMonth.set(month, [...(recordsByMonth.get(month) ?? []), record]);
-    });
-    recordsByMonth.forEach((records, month) => { month.paidTrips = countPaidBookings(records); });
-
-    monthlyTripBookings.forEach((booking) => {
-      const month = booking.date ? monthOf(booking.date) : undefined;
-      if (month) month.trips += 1;
+    const salesByMonth = new Map((monthly?.sales.byMonth ?? []).map((row) => [row.month, row]));
+    months.forEach((month) => {
+      const key = `${month.year}-${String(month.month + 1).padStart(2, '0')}`;
+      month.revenue = salesByMonth.get(key)?.revenue ?? 0;
+      month.paidTrips = salesByMonth.get(key)?.paidTrips ?? 0;
+      month.trips = monthly?.trips.byMonth[key] ?? 0;
     });
 
     const latestMonth = months[months.length - 1] || null;
     const previousMonth = months.length > 1 ? months[months.length - 2] : null;
     return { months, latestMonth, previousMonth };
-  }, [monthlyTripBookings, monthlySalesRecords, countPaidBookings, dateFrom, dateTo]);
+  }, [monthly, dateFrom, dateTo]);
 
   const monthlyKpis = useMemo(() => {
-    const totalRevenue = monthlySalesRecords.reduce((sum, record) => sum + toNumber(record.totalDailySales), 0);
-    const paidTrips = countPaidBookings(monthlySalesRecords);
+    const totalRevenue = monthly?.sales.total.revenue ?? 0;
+    const paidTrips = monthly?.sales.total.paidTrips ?? 0;
     return {
       monthlyRevenue: monthlyData.latestMonth?.revenue || 0,
-      totalTrips: monthlyTripBookings.length,
-      upcomingTrips: monthlyUpcomingTrips,
+      totalTrips: monthly?.trips.total ?? 0,
+      upcomingTrips: monthly?.trips.upcoming ?? 0,
       paidTrips,
       /** Verified revenue ÷ bookings with a verified payment; trips with no payment yet don't dilute it. */
       avgRevenuePerPaidTrip: paidTrips > 0 ? totalRevenue / paidTrips : 0,
     };
-  }, [monthlyData, monthlySalesRecords, monthlyTripBookings, monthlyUpcomingTrips, countPaidBookings]);
+  }, [monthly, monthlyData]);
 
-  const monthlyServiceDistribution = useMemo(() => {
-    const map = new Map<string, number>();
-    monthlyTripBookings.forEach((b) => {
-      const key = b.service || 'Unknown';
-      map.set(key, (map.get(key) || 0) + 1);
-    });
-    return Array.from(map.entries()).map(([name, value]) => ({ name, value }));
-  }, [monthlyTripBookings]);
+  const monthlyServiceDistribution = useMemo(() => monthly?.trips.byService ?? [], [monthly]);
 
   const monthlyPaymentDistribution = useMemo(() => {
-    const map = new Map<string, number>([['Cash', 0], ['BDO', 0], ['GCash', 0], ['Xendit', 0]]);
-    monthlySalesRecords.forEach((record) => {
-      map.set('Cash', (map.get('Cash') || 0) + toNumber(record.cashPayment));
-      map.set('BDO', (map.get('BDO') || 0) + toNumber(record.bdoPayment));
-      map.set('GCash', (map.get('GCash') || 0) + toNumber(record.gcashPayment));
-      map.set('Xendit', (map.get('Xendit') || 0) + toNumber(record.xenditPayment));
-    });
-    return Array.from(map.entries()).map(([name, value]) => ({ name, value })).filter((entry) => entry.value !== 0);
-  }, [monthlySalesRecords]);
+    const total = monthly?.sales.total;
+    return ([['Cash', total?.cash ?? 0], ['BDO', total?.bdo ?? 0], ['GCash', total?.gcash ?? 0], ['Xendit', total?.xendit ?? 0]] as const)
+      .map(([name, value]) => ({ name, value })).filter((entry) => entry.value !== 0);
+  }, [monthly]);
 
   const monthlyStatusDistribution = useMemo(() => {
     const labels = ['For Plotting', 'For Verification', 'Assigned', 'Rescheduled', 'Completed', 'Cancelled'];
     const map = new Map(labels.map((label) => [label, 0]));
-    filteredBookings.forEach((b) => {
-      const status = normalizeBookingStatus(b.status) || 'Unknown';
-      map.set(status, (map.get(status) ?? 0) + 1);
+    (monthly?.statuses ?? []).forEach(({ status, count }) => {
+      const name = normalizeBookingStatus(status) || 'Unknown';
+      map.set(name, (map.get(name) ?? 0) + count);
     });
     const orderedLabels = [
       ...labels,
       ...Array.from(map.keys()).filter((name) => !labels.includes(name)).sort((a, b) => a.localeCompare(b)),
     ];
     return orderedLabels.map((name) => ({ name, value: map.get(name) || 0 }));
-  }, [filteredBookings]);
+  }, [monthly]);
 
-  const reportAutoSaveKey = useMemo(() => JSON.stringify({
-    reportType,
-    dateFrom,
-    dateTo,
-    selectedService,
-    selectedVehicleId,
-    forecast: reportType === 'forecast' ? forecast : null,
-    kpis,
-    bookings: filteredBookings.map((booking) => [
-      booking.id,
-      booking.status,
-      booking.amount,
-      booking.date,
-      booking.garage,
-    ]),
-    dispatchAssignments: filteredAssignments.map((assignment) => [assignment.bookingUuid, assignment.vehicleId, assignment.driverId, assignment.helperIds, assignment.serviceDate, assignment.state]),
-    jobOrders: filteredJobOrders.map((jobOrder) => [jobOrder.bookingUuid, jobOrder.status, jobOrder.serviceDate]),
-    postServiceRecords: filteredPostServiceRecords.map((record) => [record.bookingId, record.bookingNo, record.status, record.postServiceStatus, record.arrivalTime, record.finalizedAt]),
-    crew: [drivers.map((driver) => [driver.id, driver.status, driver.crewStatus, driver.crew_status]), helpers.map((helper) => [helper.id, helper.status])],
-    vehicles: vehicles.map((vehicle) => [vehicle.id, vehicle.status, vehicle.isAssigned]),
-    sourceAvailability: [bookingLoadError, assignmentLoadError, jobOrderLoadError, postServiceLoadError, crewLoadError, vehicleLoadError],
-  }), [reportType, dateFrom, dateTo, selectedService, selectedVehicleId, forecast, kpis, filteredBookings, filteredAssignments, filteredJobOrders, filteredPostServiceRecords, drivers, helpers, vehicles, bookingLoadError, assignmentLoadError, jobOrderLoadError, postServiceLoadError, crewLoadError, vehicleLoadError]);
+  /**
+   * What the open tab shows (spec bms/0036), for "Save report" and the automatic save, which
+   * runs whenever it changes. Null while the tab's figures are still loading.
+   */
+  const reportSnapshot = useMemo(() => {
+    const filters = { service: selectedService, vehicleId: selectedVehicleId };
+    if (reportType === 'daily') {
+      if (!daily || dailyError) return null;
+      return {
+        periodKey: daily.today,
+        kpis: { ...dailyKpis, sales: paymentTracking.sales, collected: paymentTracking.collected, outstanding: paymentTracking.outstanding, cash: paymentTracking.cash, bdo: paymentTracking.bdo, gcash: paymentTracking.gcash, xendit: paymentTracking.xendit },
+        series: {
+          salesByService,
+          jobsByHour: jobsByHour.hours,
+          todayBookings: todayBookings.map((booking) => ({ bookingNo: booking.bookingNo ?? null, client: booking.client, service: booking.service, time: booking.preferredTime ?? null, status: booking.status, amount: toNumber(booking.amount) })),
+        },
+        rawMetrics: { date: daily.today, ...filters, freeTrucks, freeHelpers },
+      };
+    }
+    if (reportType === 'monthly') {
+      if (!monthly || monthlyError) return null;
+      return {
+        periodKey: dateFrom.slice(0, 4),
+        kpis: monthlyKpis,
+        series: {
+          months: monthlyData.months.map((month) => ({ month: `${month.year}-${String(month.month + 1).padStart(2, '0')}`, trips: month.trips, revenue: month.revenue, paidTrips: month.paidTrips })),
+          serviceDistribution: monthlyServiceDistribution,
+          paymentDistribution: monthlyPaymentDistribution,
+          statusDistribution: monthlyStatusDistribution,
+        },
+        rawMetrics: { dateFrom, dateTo, months: monthlyRange, ...filters },
+      };
+    }
+    if (reportType === 'operational') {
+      if (!operationalData.report) return null;
+      return {
+        periodKey: `${dateFrom}:${dateTo}`,
+        kpis: { totalBookings: operationalSnapshot.bookingCount, completedJobs: operationalSnapshot.completedBookings, cancelledJobs: operationalSnapshot.cancelledBookings, jobOrders: operationalSnapshot.jobOrders },
+        series: { operationalMetrics: operationalSnapshot },
+        rawMetrics: { dateFrom, dateTo, ...filters },
+      };
+    }
+    if (!forecast) return null;
+    return {
+      periodKey: `${dateFrom}:${dateTo}`,
+      kpis: {
+        predictedBookings: forecast.demand?.totalForecast ?? null,
+        forecastPeriod: `${forecast.params.forecastStart}:${forecast.params.forecastEnd}`,
+        historicalBookingsUsed: forecast.dataQuality.trainingBookings,
+        mae: forecast.evaluation.backtest.mae,
+        mape: forecast.evaluation.backtest.mape,
+      },
+      series: { demandForecast: forecast },
+      rawMetrics: { historyStart: forecast.params.historyStart, historyEnd: forecast.params.historyEnd, horizon: forecastHorizon },
+    };
+  }, [reportType, daily, dailyError, monthly, monthlyError, dailyKpis, paymentTracking, salesByService, jobsByHour, todayBookings, freeTrucks, freeHelpers,
+    monthlyKpis, monthlyData, monthlyServiceDistribution, monthlyPaymentDistribution, monthlyStatusDistribution, monthlyRange,
+    operationalData, operationalSnapshot, forecast, forecastHorizon, dateFrom, dateTo, selectedService, selectedVehicleId]);
+
+  const reportAutoSaveKey = useMemo(() => (reportSnapshot ? JSON.stringify({ reportType, ...reportSnapshot }) : null), [reportType, reportSnapshot]);
 
   useEffect(() => {
-    if (loading || autoSavedReportKeys.current.has(reportAutoSaveKey)) return;
+    if (loading || !reportAutoSaveKey || autoSavedReportKeys.current.has(reportAutoSaveKey)) return;
 
     const timeout = window.setTimeout(() => {
       void autoSaveCurrentReport(reportAutoSaveKey);
     }, 500);
     return () => window.clearTimeout(timeout);
-    // The key represents every report input and output that must be persisted.
+    // The key holds everything the open tab shows; it changes whenever a figure does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, reportAutoSaveKey]);
 
   async function autoSaveCurrentReport(key: string) {
-    if (autoSavedReportKeys.current.has(key)) return;
+    if (autoSavedReportKeys.current.has(key) || !reportSnapshot) return;
     autoSavedReportKeys.current.add(key);
     try {
       await api.post('/reports/save', {
         reportType,
-        periodKey: reportType === 'daily' ? dateFrom : reportType === 'monthly' ? dateFrom.slice(0, 4) : `${dateFrom}:${dateTo}`,
         garage: garage === 'All' ? null : garage,
-        kpis: {
-          totalBookings: kpis.total,
-          completedJobs: reportType === 'operational' ? operationalSnapshot.completedBookings : kpis.completed,
-          totalRevenue: kpis.revenue,
-        },
-        series: {
-          bookingAnalytics, revenueAnalytics, serviceDistribution,
-          vehicleAssignmentCounts: fleetUtilization,
-          operationalMetrics: operationalSnapshot,
-          jobOrderStatusDistribution,
-          vehicleStatus: operationalData.snapshot?.vehicles ?? null,
-          ...(reportType === 'forecast' && forecast ? { demandForecast: forecast } : {}),
-        },
-        rawMetrics: {
-          dateFrom, dateTo, service: selectedService, vehicleId: selectedVehicleId,
-          filteredCount: filteredBookings.length,
-          dispatchAssignmentCount: filteredAssignments.length,
-          postServiceRecordCount: filteredPostServiceRecords.length,
-          automaticallySaved: true,
-        },
+        ...reportSnapshot,
+        rawMetrics: { ...reportSnapshot.rawMetrics, automaticallySaved: true },
       });
       await loadSavedReports();
     } catch {
