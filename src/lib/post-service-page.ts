@@ -4,10 +4,11 @@ import { api } from './api';
 /**
  * Spec bms/0038: the Admin and CS Post-Service pages ask the server for one page of their list
  * (GET /post-service/page), with their tab, search and date filters and the four counts, instead of
- * downloading every record and filtering it in the browser. `rules` picks each page's own rules.
+ * downloading every record and filtering it in the browser. `rules` picks the search rule (Admin as
+ * typed, CS trimmed). Spec bms/0039: the tabs are All, Pending Review, Completed and Issue Reported.
  */
-export type PostServiceTab = 'All' | 'Completed' | 'Pending Review' | 'Finalized' | 'Issue Reported';
-export interface PostServiceCounts { total: number; pendingReview: number; finalized: number; issues: number }
+export type PostServiceTab = 'All' | 'Pending Review' | 'Completed' | 'Issue Reported';
+export interface PostServiceCounts { total: number; pendingReview: number; completed: number; issues: number }
 export interface PostServiceFilters { search: string; tab: PostServiceTab; dateFrom: string; dateTo: string }
 
 interface PageAnswer<T> { items: T[]; total: number; page: number; counts: PostServiceCounts }
@@ -40,7 +41,7 @@ export function usePostServicePage<T>(
   onError: (error: unknown) => void,
 ) {
   const search = useSettled(filters.search, 250);
-  const [answer, setAnswer] = useState<PageAnswer<T>>({ items: [], total: 0, page: 1, counts: { total: 0, pendingReview: 0, finalized: 0, issues: 0 } });
+  const [answer, setAnswer] = useState<PageAnswer<T>>({ items: [], total: 0, page: 1, counts: { total: 0, pendingReview: 0, completed: 0, issues: 0 } });
   // The whole-page spinner shows on the first load and after a save, as before; moving between pages and filters doesn't.
   const [loading, setLoading] = useState(true);
   const requestId = useRef(0);
@@ -56,7 +57,7 @@ export function usePostServicePage<T>(
       if (id === requestId.current) setAnswer(data);
     } catch (error) {
       if (id === requestId.current) {
-        setAnswer({ items: [], total: 0, page: 1, counts: { total: 0, pendingReview: 0, finalized: 0, issues: 0 } });
+        setAnswer({ items: [], total: 0, page: 1, counts: { total: 0, pendingReview: 0, completed: 0, issues: 0 } });
         onErrorRef.current(error);
       }
     } finally {
