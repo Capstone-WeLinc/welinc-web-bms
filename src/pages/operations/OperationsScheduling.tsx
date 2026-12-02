@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Search, CalendarDays, List, Eye, Pencil, UserCheck, ChevronLeft, ChevronRight, MoreVertical, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../lib/api';
-import type { ScheduleEntry, Vehicle, Driver, Booking, Helper } from '../../lib/types';
+import type { ScheduleEntry, Vehicle, Driver, Helper } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
 import {
   Dialog,
@@ -43,7 +43,6 @@ export default function OperationsScheduling() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [helpers, setHelpers] = useState<Helper[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Assigned' | 'Unassigned'>('All');
@@ -85,15 +84,13 @@ export default function OperationsScheduling() {
       api.get<ScheduleEntry[]>('/scheduling'),
       api.get<Vehicle[]>('/bms/config/vehicles'),
       api.get<Driver[]>('/bms/config/drivers'),
-      api.get<Booking[]>('/booking'),
       api.get<Helper[]>('/bms/config/helpers'),
     ])
-      .then(([sRes, vRes, dRes, bRes, hRes]) => {
+      .then(([sRes, vRes, dRes, hRes]) => {
         if (mounted) {
           setSchedules(sRes.data ?? []);
           setVehicles(vRes.data ?? []);
           setDrivers(dRes.data ?? []);
-          setBookings(bRes.data ?? []);
           setHelpers(hRes.data ?? []);
         }
       })
@@ -260,13 +257,12 @@ export default function OperationsScheduling() {
                   <tr><td colSpan={11} className="px-3 py-12 text-center text-slate-400">No schedules found.</td></tr>
                 ) : (
                   paginated.map((s) => {
-                    const booking = bookings.find((b) => b.bookingId === s.bookingId || b.id === s.bookingId);
                     const truck = vehicles.find((v) => v.id === s.vehicleId)?.plate || s.truck || null;
                     const driver = drivers.find((d) => d.id === s.driverId);
                     const team = s.team || (driver ? driver.fullName : null);
                     return (
                       <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                        <td className="min-w-[190px] pr-6 px-3 py-2 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{s.bookingNo ?? booking?.bookingNo ?? '-'}</td>
+                        <td className="min-w-[190px] pr-6 px-3 py-2 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{/* A schedule carries its booking's number (spec bms/0042), so the whole booking list isn't needed */}{s.bookingNo ?? '-'}</td>
                         <td className="min-w-[160px] px-3 py-2 text-sm font-semibold text-slate-900">{s.client}</td>
                         <td className="min-w-[110px] px-3 py-2 text-sm text-slate-900 tabular-nums whitespace-nowrap">{s.date}</td>
                         <td className={`min-w-[110px] px-3 py-2 text-sm whitespace-nowrap ${truck ? 'text-slate-700' : 'text-slate-500'}`}>{truck || 'Not assigned'}</td>
