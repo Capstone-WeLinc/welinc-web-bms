@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, ContactRound, LayoutDashboard, Truck, UsersRound, Wrench } from 'lucide-react';
 import { api } from '../../lib/api';
-import { getJobOrders } from '../../lib/job-order';
+import { normalizeApiJobOrders } from '../../lib/job-order';
 import { formatJobOrderDate } from '../../lib/documents/jobOrderDocument';
 import type { Driver, Helper, JobOrder, ScheduleEntry } from '../../lib/types';
 import KPICard from '../../components/shared/KpiCard';
@@ -28,18 +28,28 @@ type FleetVehicle = {
 type DashboardSchedule = ScheduleEntry & {
   vehicle?: { plateNumber?: string } | null;
   assignedDriver?: { fullName?: string } | null;
+  jobOrderTruck?: string | null;
 };
-type DashboardData = { schedules: DashboardSchedule[]; vehicles: FleetVehicle[]; drivers: Driver[]; helpers: Helper[]; jobOrders: JobOrder[] };
+// Spec bms/0033: counted on the server, with today's jobs and the first job orders to distribute
+type SchedulingFigures = {
+  todaysJobs: DashboardSchedule[];
+  unassigned: { beforeToday: number; nextDays: number };
+  toDistribute: { total: number; items: unknown[] };
+};
+type DashboardData = {
+  schedules: DashboardSchedule[];
+  unassignedBeforeToday: number;
+  unassignedNextDays: number;
+  toDistribute: JobOrder[];
+  toDistributeTotal: number;
+  vehicles: FleetVehicle[];
+  drivers: Driver[];
+  helpers: Helper[];
+};
 
-const EMPTY_DATA: DashboardData = { schedules: [], vehicles: [], drivers: [], helpers: [], jobOrders: [] };
-const pad2 = (value: number) => String(value).padStart(2, '0');
-const localDateKey = (date: Date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+const EMPTY_DATA: DashboardData = { schedules: [], unassignedBeforeToday: 0, unassignedNextDays: 0, toDistribute: [], toDistributeTotal: 0, vehicles: [], drivers: [], helpers: [] };
 const pickupValue = (schedule: ScheduleEntry) => schedule.pickupTime || schedule.time;
 
-function addDays(dateKey: string, days: number) {
-  const [year, month, day] = dateKey.split('-').map(Number);
-  return localDateKey(new Date(year, month - 1, day + days));
-}
 
 /** Answers two questions for Operations: what needs doing, and are there trucks and crew to do it? */
 export default function OperationsDashboard() {
@@ -50,14 +60,22 @@ export default function OperationsDashboard() {
 
   const load = useCallback(async () => {
     try {
-      const [schedules, vehicles, drivers, helpers, jobOrders] = await Promise.all([
-        api.get<DashboardSchedule[]>('/scheduling'),
+      const [scheduling, vehicles, drivers, helpers] = await Promise.all([
+        api.get<SchedulingFigures>('/scheduling/dashboard'),
         api.get<FleetVehicle[]>('/bms/config/vehicles'),
         api.get<Driver[]>('/bms/config/drivers'),
         api.get<Helper[]>('/bms/config/helpers'),
-        getJobOrders(),
       ]);
-      setData({ schedules: schedules.data ?? [], vehicles: vehicles.data ?? [], drivers: drivers.data ?? [], helpers: helpers.data ?? [], jobOrders });
+      setData({
+        schedules: scheduling.data?.todaysJobs ?? [],
+        unassignedBeforeToday: scheduling.data?.unassigned?.beforeToday ?? 0,
+        unassignedNextDays: scheduling.data?.unassigned?.nextDays ?? 0,
+        toDistribute: normalizeApiJobOrders(scheduling.data?.toDistribute?.items ?? []),
+        toDistributeTotal: scheduling.data?.toDistribute?.total ?? 0,
+        vehicles: vehicles.data ?? [],
+        drivers: drivers.data ?? [],
+        helpers: helpers.data ?? [],
+      });
       setFailed(false);
     } catch {
       // Keep the last good numbers on screen, and say they may be out of date.
@@ -80,25 +98,25 @@ export default function OperationsDashboard() {
 
   // Manila time, so "today" and "time has passed" match the Admin and CS dashboards.
   const today = manilaNow().dateKey;
-  const { schedules, vehicles, drivers, helpers, jobOrders } = data;
+  const { schedules, unassignedBeforeToday, unassignedNextDays, toDistribute, toDistributeTotal, vehicles, drivers, helpers } = data;
 
   const work = useMemo(() => {
     // Unassigned and its date or today's pickup time has passed: CS has to reschedule it, so it leaves Today's Jobs.
     const isPastUnassigned = (schedule: ScheduleEntry) => schedule.status === 'Unassigned' && isPastScheduleTime(schedule.date, pickupValue(schedule));
+    // The server sends today's jobs; earlier and later dates come as counts (spec bms/0033)
     const unassigned = schedules.filter(schedule => schedule.status === 'Unassigned');
-    const lastUpcoming = addDays(today, UPCOMING_DAYS);
     return {
       todaysJobs: schedules
         .filter(schedule => toDateKey(schedule.date) === today && !isPastUnassigned(schedule))
         .sort((a, b) => (parseScheduleTime(pickupValue(a))?.minutes ?? Infinity) - (parseScheduleTime(pickupValue(b))?.minutes ?? Infinity)),
-      pastDue: unassigned.filter(isPastUnassigned).length,
+      pastDue: unassignedBeforeToday + unassigned.filter(isPastUnassigned).length,
       dueToday: unassigned.filter(schedule => toDateKey(schedule.date) === today && !isPastUnassigned(schedule)).length,
-      dueSoon: unassigned.map(schedule => toDateKey(schedule.date)).filter(date => date > today && date <= lastUpcoming).length,
-      toDistribute: jobOrders
-        .filter(order => order.status === 'Pending')
-        .sort((a, b) => toDateKey(a.serviceDate).localeCompare(toDateKey(b.serviceDate))),
+      dueSoon: unassignedNextDays,
+      // The first few, soonest first, and how many there are
+      toDistribute,
+      toDistributeTotal,
     };
-  }, [schedules, jobOrders, today]);
+  }, [schedules, unassignedBeforeToday, unassignedNextDays, toDistribute, toDistributeTotal, today]);
 
   const capacity = useMemo(() => ({
     trucksAvailable: vehicles.filter(vehicle => vehicle.status === 'AVAILABLE' && !vehicle.isAssigned).length,
@@ -108,12 +126,11 @@ export default function OperationsDashboard() {
   }), [vehicles, drivers, helpers]);
 
   // Saved job orders still know the plate after a truck leaves the fleet.
-  const truckFor = (schedule: DashboardSchedule) => schedule.vehicle?.plateNumber
-    ?? jobOrders.find(order => order.bookingId === schedule.bookingId || order.bookingId === schedule.id)?.truck;
+  const truckFor = (schedule: DashboardSchedule) => schedule.vehicle?.plateNumber ?? schedule.jobOrderTruck ?? undefined;
 
   const count = (value: number) => (loading ? '-' : value);
   // Past-date bookings are CS's to reschedule or cancel, so they don't count against Ops being caught up.
-  const allCaughtUp = !work.dueToday && !work.dueSoon && !work.toDistribute.length;
+  const allCaughtUp = !work.dueToday && !work.dueSoon && !work.toDistributeTotal;
 
   return (
     <div className="space-y-6">
@@ -176,9 +193,9 @@ export default function OperationsDashboard() {
         <div className="order-last min-w-0 overflow-hidden rounded-none border border-slate-200 bg-white shadow-sm xl:order-none">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
             <h2 className="text-lg font-medium text-slate-900">Job Orders to Distribute</h2>
-            {work.toDistribute.length > 0 && (
+            {work.toDistributeTotal > 0 && (
               <button type="button" onClick={() => navigate(JOB_ORDER_PATH)} className="inline-flex h-9 w-fit items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
-                View all ({work.toDistribute.length})<ChevronRight size={15} aria-hidden="true" />
+                View all ({work.toDistributeTotal})<ChevronRight size={15} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -194,7 +211,7 @@ export default function OperationsDashboard() {
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr><td colSpan={6} className="px-3 py-12 text-center text-slate-400">Loading...</td></tr>
-                ) : work.toDistribute.length === 0 ? (
+                ) : work.toDistributeTotal === 0 ? (
                   <tr><td colSpan={6} className="px-3 py-12 text-center text-slate-500">No job orders waiting to be distributed.</td></tr>
                 ) : work.toDistribute.slice(0, VISIBLE_JOB_ORDERS).map(order => {
                   const serviceDate = toDateKey(order.serviceDate);
@@ -227,7 +244,7 @@ export default function OperationsDashboard() {
               <div className="space-y-2.5">
                 {work.dueToday > 0 && <ActionRow label="Assign Today" detail="Today's jobs with no truck or team" value={work.dueToday} tone="amber" onClick={() => navigate(SCHEDULING_PATH)} />}
                 {work.dueSoon > 0 && <ActionRow label={`Next ${UPCOMING_DAYS} Days`} detail="Upcoming jobs still to assign" value={work.dueSoon} tone="blue" onClick={() => navigate(SCHEDULING_PATH)} />}
-                {work.toDistribute.length > 0 && <ActionRow label="Distribute Job Orders" detail="Ready to hand to drivers" value={work.toDistribute.length} tone="emerald" onClick={() => navigate(JOB_ORDER_PATH)} />}
+                {work.toDistributeTotal > 0 && <ActionRow label="Distribute Job Orders" detail="Ready to hand to drivers" value={work.toDistributeTotal} tone="emerald" onClick={() => navigate(JOB_ORDER_PATH)} />}
               </div>
             )}
             {!loading && work.pastDue > 0 && (

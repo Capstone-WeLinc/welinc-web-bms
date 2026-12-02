@@ -11,7 +11,6 @@ import PageHeader from '../../components/pageheader/Pageheader';
 import { ActionRow, SectionCard } from '../../components/shared/DashboardSections';
 import RefreshButton from '../../components/shared/RefreshButton';
 import { isPastScheduleTime, parseScheduleTime } from '../../components/scheduling/ScheduleCalendar';
-import { getCustomerServiceStatus, uniqueBookings, type CustomerServiceBooking } from './CsPostService';
 
 const BOOKINGS_PATH = '/cs/bookings';
 const APPROVALS_PATH = '/cs/my-submissions';
@@ -22,14 +21,19 @@ const VISIBLE_LATEST = 5;
 
 type Submission = { id: string; type: 'booking' | 'collection' | 'refund'; subtype: string | null; bookingNo: string; client: string; submittedAt: string; status: string };
 type SalesEntry = { date: string; reportStatus?: string };
-type DashboardData = { bookings: Booking[]; submissions: Submission[]; postService: CustomerServiceBooking[]; sales: SalesEntry[]; salesToday: string | null };
+// Spec bms/0033: what the booking and completion services count for this dashboard
+type BookingFigures = { todaysBookings: Booking[]; latest: Booking[]; receivedToday: number; nextDays: number; pastDueBeforeToday: number };
+type PostServiceFigures = { toVerify: number; issues: number };
+type DashboardData = { bookings: BookingFigures; submissions: Submission[]; postService: PostServiceFigures; sales: SalesEntry[]; salesToday: string | null };
 
-const EMPTY_DATA: DashboardData = { bookings: [], submissions: [], postService: [], sales: [], salesToday: null };
+const EMPTY_DATA: DashboardData = {
+  bookings: { todaysBookings: [], latest: [], receivedToday: 0, nextDays: 0, pastDueBeforeToday: 0 },
+  submissions: [], postService: { toVerify: 0, issues: 0 }, sales: [], salesToday: null,
+};
 const manilaDateKey = (value: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(value);
 const pickupValue = (booking: Booking) => booking.preferredTime || booking.time;
 const serviceDate = (booking: Booking) => String(booking.date ?? '').slice(0, 10);
 const isCancelled = (booking: Booking) => normalizeBookingStatus(booking.status) === 'Cancelled';
-const createdTime = (booking: Booking) => new Date(booking.createdAt ?? '').getTime() || 0;
 
 function addDays(dateKey: string, days: number) {
   const [year, month, day] = dateKey.split('-').map(Number);
@@ -55,16 +59,17 @@ export default function CsDashboard() {
     try {
       const date = manilaDateKey(new Date());
       const [bookings, submissions, postService, sales, summary] = await Promise.all([
-        api.get<Booking[]>('/booking'),
+        api.get<BookingFigures>('/booking/dashboard'),
         api.get<Submission[]>('/approvals/mine'),
-        api.get<CustomerServiceBooking[]>('/post-service'),
-        api.get<SalesEntry[]>('/daily-sales?completedOnly=true'),
+        api.get<PostServiceFigures>('/post-service/dashboard'),
+        // Spec bms/0043: only today's sales are counted here, so only today's are loaded
+        api.get<SalesEntry[]>(`/daily-sales/range?from=${date}&to=${date}&completedOnly=true`),
         api.get<{ totalSales?: string }>(`/daily-sales/summary?date=${date}&completedOnly=true`),
       ]);
       setData({
-        bookings: bookings.data ?? [],
+        bookings: { ...EMPTY_DATA.bookings, ...bookings.data },
         submissions: submissions.data ?? [],
-        postService: uniqueBookings(Array.isArray(postService.data) ? postService.data : []),
+        postService: { ...EMPTY_DATA.postService, ...postService.data },
         sales: sales.data ?? [],
         salesToday: summary.data?.totalSales ?? null,
       });
@@ -93,19 +98,20 @@ export default function CsDashboard() {
   const { bookings, submissions, postService, sales, salesToday } = data;
 
   const view = useMemo(() => {
-    const active = bookings.filter(booking => !isCancelled(booking));
-    const lastUpcoming = addDays(today, UPCOMING_DAYS);
+    // The server sends today's bookings, cancelled ones left out, and counts the rest (spec bms/0033)
+    const todays = bookings.todaysBookings.filter(booking => !isCancelled(booking) && serviceDate(booking) === today);
     // Not yet assigned a truck and team ("For Plotting") and its date or today's pickup time has passed:
     // it leaves Today's bookings and counts as "Past Date, Not Assigned" so CS can reschedule or cancel it.
     const isPastUnassigned = (booking: Booking) => normalizeBookingStatus(booking.status) === 'For Plotting' && isPastScheduleTime(serviceDate(booking), pickupValue(booking));
     return {
-      todaysBookings: active
-        .filter(booking => serviceDate(booking) === today && !isPastUnassigned(booking))
+      todaysBookings: todays
+        .filter(booking => !isPastUnassigned(booking))
         .sort((a, b) => (parseScheduleTime(pickupValue(a))?.minutes ?? Infinity) - (parseScheduleTime(pickupValue(b))?.minutes ?? Infinity)),
-      receivedToday: bookings.filter(booking => createdTime(booking) && manilaDateKey(new Date(createdTime(booking))) === today).length,
-      nextDays: active.filter(booking => serviceDate(booking) > today && serviceDate(booking) <= lastUpcoming).length,
-      latest: [...active].sort((a, b) => createdTime(b) - createdTime(a)).slice(0, VISIBLE_LATEST),
-      pastDue: active.filter(isPastUnassigned).length,
+      receivedToday: bookings.receivedToday,
+      nextDays: bookings.nextDays,
+      latest: bookings.latest.slice(0, VISIBLE_LATEST),
+      // Dates gone by are counted on the server; today's are decided here by pickup time
+      pastDue: bookings.pastDueBeforeToday + todays.filter(isPastUnassigned).length,
     };
   }, [bookings, today]);
 
@@ -116,8 +122,8 @@ export default function CsDashboard() {
         .filter(item => item.status === 'Pending' || item.status === 'Requested')
         .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()),
       rejected: submissions.filter(item => item.status === 'Rejected').length,
-      toVerify: postService.filter(booking => getCustomerServiceStatus(booking) === 'Pending Review').length,
-      issues: postService.filter(booking => booking.issueReported === true && booking.postServiceStatus !== 'Finalized').length,
+      toVerify: postService.toVerify,
+      issues: postService.issues,
       salesToSubmit: todaysSales.some(entry => entry.reportStatus !== 'Submitted') ? todaysSales.length : 0,
     };
   }, [submissions, postService, sales, today]);

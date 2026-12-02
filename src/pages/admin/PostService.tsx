@@ -4,63 +4,35 @@ import ExportMenu from '../../components/ui/ExportMenu';
 import ModalHeader from '../../components/ui/ModalHeader';
 import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
-import { useState, useEffect, useMemo } from 'react';
-import { Search, Eye, MoreVertical, CheckCircle, CheckCircle2, User as UserIcon, TriangleAlert, FileText, FileSpreadsheet, ClipboardList, Clock3 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Search, Eye, MoreVertical, CheckCircle2, User as UserIcon, TriangleAlert, FileText, FileSpreadsheet, ClipboardList, Clock3 } from 'lucide-react';
 import { toast } from 'sonner';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { exportPostServiceExcel, toPostServiceExcelDate } from '../../lib/documents/postServiceExcel';
-import type { Booking } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
 import KPICard from '../../components/shared/KpiCard';
-import { Dialog, DialogContent, DialogClose } from '../../components/ui/Dialog';
-import { Textarea } from '../../components/ui/Textarea';
+import { Dialog, DialogContent } from '../../components/ui/Dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/Dropdown';
-import { api } from '../../lib/api';
-import { PROTECTIVE_MATERIALS } from '../../components/booking/CostSummary';
-import { notifyBookingStatusUpdated } from '../../lib/booking-sync';
-import { COMPLETION_TEXT_MAX_WORDS } from '../../lib/completion-text-validation';
-import { remainingBalance } from '../../lib/booking';
+import { usePostServicePage, type PostServiceTab } from '../../lib/post-service-page';
+import { getCustomerServiceStatus, PostServiceDetails, type CustomerServiceBooking } from '../customerservice/CsPostService';
 
-interface BookingWithPostService extends Booking {
-  postServiceStatus?: string | null;
-  arrivalTime?: string | null;
-  protectiveMaterials?: string[];
-  additionalMaterials?: string[];
-  amountPaid?: number | null;
-  completionNotes?: string | null;
-  issueReported?: boolean | null;
-  issueDetails?: string | null;
-  finalizedAt?: string | null;
-  finalizedBy?: string | null;
-}
+/**
+ * Admin's Post-Service page. Spec bms/0039: Customer Service verifies and finalizes the records;
+ * Admin monitors them here (view and export only). The server refuses edits from Admin as well.
+ */
+type BookingWithPostService = CustomerServiceBooking;
 
-type FilterTab = 'All' | 'Completed' | 'Pending Review' | 'Finalized' | 'Issue Reported';
-
-const FILTERS: FilterTab[] = ['All', 'Completed', 'Pending Review', 'Finalized', 'Issue Reported'];
+const FILTERS: PostServiceTab[] = ['All', 'Pending Review', 'Completed', 'Issue Reported'];
 
 function formatDate(value?: string | null) {
   if (!value) return '-';
   return value;
-}
-
-function formatPostServiceDate(value?: string | null) {
-  if (!value) return 'Not recorded';
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function SectionHeading({ children }: { children: React.ReactNode }) {
-  return <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#1a1f6e]"><span className="h-4 w-[3px] rounded-full bg-[#e8b800]" aria-hidden="true" />{children}</h3>;
-}
-
-function Detail({ label, value, muted = false }: { label: string; value: string; muted?: boolean }) {
-  return <div className="min-w-0"><p className="text-sm text-slate-600">{label}</p><p className={`mt-1 break-words text-[15px] font-medium ${muted ? 'text-slate-400' : 'text-slate-900'}`}>{value}</p></div>;
 }
 
 function toNumber(value: string | number | null | undefined): number {
@@ -85,205 +57,41 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
   return err.response?.data?.message || err.message || fallback;
 }
 
-function uniqueBookings(rows: BookingWithPostService[]) {
-  const seen = new Set<string>();
-  return rows.filter((booking) => {
-    const key = String(booking.bookingId ?? booking.id);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 export default function PostService() {
-  const [bookings, setBookings] = useState<BookingWithPostService[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<FilterTab>('All');
+  const [filter, setFilter] = useState<PostServiceTab>('All');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
-
   const [viewBooking, setViewBooking] = useState<BookingWithPostService | null>(null);
-  const [editBooking, setEditBooking] = useState<BookingWithPostService | null>(null);
-
-  // Edit form state
-  const [arrivalTime, setArrivalTime] = useState('');
-  const [arrivalHour, setArrivalHour] = useState('');
-  const [arrivalMinute, setArrivalMinute] = useState('');
-  const [arrivalPeriod, setArrivalPeriod] = useState<'AM' | 'PM'>('AM');
-  const [additionalMaterials, setAdditionalMaterials] = useState<string[]>([]);
-  const [completionNotes, setCompletionNotes] = useState('');
-  const [issueReported, setIssueReported] = useState(false);
-  const [issueDetails, setIssueDetails] = useState('');
-  const [serviceCompleted, setServiceCompleted] = useState(true);
-
-  const [saving, setSaving] = useState(false);
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   useEffect(() => {
     setCurrentPage(1);
   }, [search, filter, dateFrom, dateTo]);
 
-  async function loadData() {
-    setLoading(true);
-    try {
-      const res = await api.get('/post-service');
-      setBookings(uniqueBookings(Array.isArray(res.data) ? res.data : []));
-    } catch (error: unknown) {
-      setBookings([]);
-      toast.error('Failed to load Post-Service records', {
-        description: getApiErrorMessage(error, 'Please try again.'),
-      });
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function closeEdit() {
-    setEditBooking(null);
-    setArrivalTime('');
-    setArrivalHour('');
-    setArrivalMinute('');
-    setArrivalPeriod('AM');
-    setAdditionalMaterials([]);
-    setCompletionNotes('');
-    setIssueReported(false);
-    setIssueDetails('');
-    setServiceCompleted(true);
-    setTouched({});
-  }
-
-  function handleArrivalHourChange(value: string) {
-    setArrivalHour(value);
-    updateArrivalTime(value, arrivalMinute, arrivalPeriod);
-  }
-
-  function handleArrivalMinuteChange(value: string) {
-    setArrivalMinute(value);
-    updateArrivalTime(arrivalHour, value, arrivalPeriod);
-  }
-
-  function handleArrivalPeriodChange(value: 'AM' | 'PM') {
-    setArrivalPeriod(value);
-    updateArrivalTime(arrivalHour, arrivalMinute, value);
-  }
-
-  function markTouched(field: string) {
-    setTouched((current) => ({ ...current, [field]: true }));
-  }
-
-  function updateArrivalTime(hour: string, minute: string, period: 'AM' | 'PM') {
-    const parsedHour = Number(hour);
-    const parsedMinute = Number(minute);
-    if (parsedHour >= 1 && parsedHour <= 12 && parsedMinute >= 0 && parsedMinute <= 59) {
-      setArrivalTime(`${parsedHour}:${String(parsedMinute).padStart(2, '0')} ${period}`);
-    } else {
-      setArrivalTime('');
-    }
-  }
-
-  async function handleSave(finalize = false) {
-    if (!editBooking) return;
-    setSaving(true);
-
-    const nextPostServiceStatus = issueReported
-      ? 'Issue Reported'
-      : finalize
-      ? 'Finalized'
-      : editBooking.postServiceStatus === 'Finalized'
-      ? 'Finalized'
-      : 'Pending Review';
-
-    const requiredFieldsValid = serviceCompleted && Boolean(arrivalTime);
-    if (!requiredFieldsValid) {
-      setTouched({ serviceCompleted: true, arrivalTime: true });
-      toast.error('Complete the required fields', { description: 'Service completion and arrival time are required.' });
-      setSaving(false);
-      return;
-    }
-
-    const payload: Record<string, unknown> = {
-      postServiceStatus: nextPostServiceStatus,
-      arrivalTime: arrivalTime || null,
-      additionalMaterials,
-      completionNotes: completionNotes.trim() || null,
-      issueReported,
-      issueDetails: issueReported ? issueDetails.trim() || null : null,
-      status: 'Completed',
-    };
-
-    try {
-      await api.put(`/post-service/${editBooking.bookingId || editBooking.id}`, payload);
-      if (serviceCompleted) {
-        notifyBookingStatusUpdated(editBooking.bookingId || editBooking.id, 'Completed');
-      }
-      toast.success(finalize ? 'Booking finalized' : 'Post-service record updated');
-      closeEdit();
-      loadData();
-    } catch (error: unknown) {
-      toast.error('Failed to save post-service record', { description: getApiErrorMessage(error, 'Please try again.') });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const finalizeValidation = useMemo(() => {
-    const checks = {
-      serviceCompleted,
-      arrivalRecorded: arrivalTime !== '',
-      issuesReviewed: !issueReported || (issueReported && issueDetails.trim().length > 0),
-    };
-    const isValid = Object.values(checks).every(Boolean);
-    const missing = Object.entries(checks)
-      .filter(([, v]) => !v)
-      .map(([k]) => {
-        switch (k) {
-          case 'serviceCompleted': return 'confirm service completion';
-          case 'arrivalRecorded': return 'enter arrival time';
-          case 'issuesReviewed': return 'enter issue details';
-          default: return k;
-        }
-      });
-    return { isValid, missing, checks };
-  }, [serviceCompleted, arrivalTime, issueReported, issueDetails]);
-
-  const filtered = useMemo(() => {
-    return bookings.filter((b) => {
-      if (/^cancelled?$/i.test(String(b.status).trim())) return false;
-      const targetId = (b.bookingNo ?? '').toString().toLowerCase();
-      const matchSearch = targetId.includes(search.toLowerCase()) || b.client.toLowerCase().includes(search.toLowerCase());
-      const matchFilter = filter === 'All'
-        || (filter === 'Completed' && b.status === 'Completed')
-        || (filter === 'Pending Review' && b.postServiceStatus === 'Pending Review')
-        || (filter === 'Finalized' && b.postServiceStatus === 'Finalized')
-        || (filter === 'Issue Reported' && b.issueReported === true);
-      const bookingDate = String(b.date || '').slice(0, 10);
-      const matchDateRange = (!dateFrom || bookingDate >= dateFrom)
-        && (!dateTo || bookingDate <= dateTo);
-      return matchSearch && matchFilter && matchDateRange;
+  // Spec bms/0038: one page at a time from the server, with this page's filters and counts
+  const list = usePostServicePage<BookingWithPostService>('admin', { search, tab: filter, dateFrom, dateTo }, currentPage, rowsPerPage, (error) => {
+    toast.error('Failed to load Post-Service records', {
+      description: getApiErrorMessage(error, 'Please try again.'),
     });
-  }, [bookings, search, filter, dateFrom, dateTo]);
+  });
+  const { loading } = list;
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginated = filtered.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage);
+  const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
+  const safePage = list.page;
+  const paginated = list.items;
 
-  const postServiceRecords = bookings.filter((booking) => !/^cancelled?$/i.test(String(booking.status).trim()));
   const postServiceKpis = [
-    { label: 'Total Records', value: postServiceRecords.length, icon: ClipboardList, color: '#1a1f6e' },
-    { label: 'Pending Review', value: postServiceRecords.filter((booking) => !booking.postServiceStatus || booking.postServiceStatus === 'Pending Review').length, icon: Clock3, color: '#f59e0b' },
-    { label: 'Finalized', value: postServiceRecords.filter((booking) => booking.postServiceStatus === 'Finalized').length, icon: CheckCircle2, color: '#10b981' },
-    { label: 'Issues Reported', value: postServiceRecords.filter((booking) => booking.issueReported === true).length, icon: TriangleAlert, color: '#ef4444' },
+    { label: 'Total Records', value: list.counts.total, icon: ClipboardList, color: '#1a1f6e' },
+    { label: 'Pending Review', value: list.counts.pendingReview, icon: Clock3, color: '#f59e0b' },
+    { label: 'Completed', value: list.counts.completed, icon: CheckCircle2, color: '#10b981' },
+    { label: 'Issues Reported', value: list.counts.issues, icon: TriangleAlert, color: '#ef4444' },
   ];
 
-  function exportPDF() {
+  async function exportPDF() {
     try {
+      const filtered = await list.allFiltered();
       const doc = new jsPDF('l', 'mm', 'a4');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(18);
@@ -298,8 +106,7 @@ export default function PostService() {
         head: [['Booking No.', 'Client', 'Service', 'Service Date', 'Payment', 'Amount Paid', 'Status']],
         body: filtered.map((booking) => [
           booking.bookingNo || '-', booking.client || '-', booking.service || '-', formatDate(booking.date),
-          booking.paymentStatus || '-', formatCompletionAmount(booking.amountPaid),
-          booking.issueReported ? 'Issue Reported' : booking.postServiceStatus || 'Pending Review',
+          booking.paymentStatus || '-', formatCompletionAmount(booking.amountPaid), getCustomerServiceStatus(booking),
         ]),
         theme: 'grid',
         margin: { left: 14, right: 14, bottom: 16 },
@@ -316,6 +123,7 @@ export default function PostService() {
 
   async function exportExcel() {
     try {
+      const filtered = await list.allFiltered();
       await exportPostServiceExcel(filtered.map((booking) => ({
         bookingNo: booking.bookingNo || '-',
         client: booking.client || '-',
@@ -323,7 +131,7 @@ export default function PostService() {
         serviceDate: toPostServiceExcelDate(booking.date) || '-',
         payment: booking.paymentStatus || '-',
         amountPaid: booking.amountPaid == null ? null : toNumber(booking.amountPaid),
-        status: booking.issueReported ? 'Issue Reported' : booking.postServiceStatus || 'Pending Review',
+        status: getCustomerServiceStatus(booking),
       })));
     } catch (error) {
       console.error('Failed to export post-service report to Excel', error);
@@ -344,7 +152,7 @@ export default function PostService() {
       <PageHeader
         icon={UserIcon}
         title="POST-SERVICE"
-        subtitle={<>Review and manage completed bookings, <span className="font-medium text-[#d4a72c]">payments, and service records</span></>}
+        subtitle={<>Monitor completed bookings, <span className="font-medium text-[#d4a72c]">payments, and service records</span></>}
         subtitleClassName="mt-1 text-sm text-slate-500"
         action={<div className="flex flex-wrap items-center justify-end gap-2">
           <DateRangeFilter from={dateFrom} to={dateTo} onFromChange={setDateFrom} onToChange={setDateTo} onClear={() => { setDateFrom(''); setDateTo(''); }} />
@@ -375,7 +183,6 @@ export default function PostService() {
 
       {/* Table Card */}
       <div className="!mt-0 overflow-hidden rounded-none border border-slate-200 bg-white">
-        {/* Table */}
         <div className="overflow-x-auto">
           <table key={filter} className="w-full text-sm">
             <thead className="bg-[#1a1f6e] text-white">
@@ -390,42 +197,39 @@ export default function PostService() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {paginated.map((b) => {
-                const statusLabel = b.issueReported ? 'Issue Reported' : b.postServiceStatus || 'Pending Review';
-                return (
-                  <tr key={`${filter}-${b.bookingId || b.id}`} className="hover:bg-slate-50">
-                    <td className="px-3 py-2 font-medium text-slate-800">{b.bookingNo || '-'}</td>
-                    <td className="px-3 py-2 text-slate-900">{b.client}</td>
-                    <td className="px-3 py-2 text-slate-500">{formatDate(b.date)}</td>
-                    <td className="px-3 py-2">
-                      {b.paymentStatus ? <StatusBadge status={b.paymentStatus} size="xs" variant="outline" /> : '-'}
-                    </td>
-                    <td className="px-3 py-2 text-slate-900">
-                      {b.amountPaid !== null && b.amountPaid !== undefined ? formatPeso(b.amountPaid) : '-'}
-                    </td>
-                    <td className="px-3 py-2">
-                      <StatusBadge status={statusLabel} size="xs" variant="outline" />
-                    </td>
-                    <td className="px-3 py-2">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600">
-                            <MoreVertical size={18} />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-fit min-w-0 whitespace-nowrap">
-                          <DropdownMenuItem onClick={() => setViewBooking(b)} className="cursor-pointer">
-                            <Eye size={16} className="mr-2" /> View
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
-                  </tr>
-                );
-              })}
+              {paginated.map((b) => (
+                <tr key={`${filter}-${b.bookingId || b.id}`} className="hover:bg-slate-50">
+                  <td className="px-3 py-2 font-medium text-slate-800">{b.bookingNo || '-'}</td>
+                  <td className="px-3 py-2 text-slate-900">{b.client}</td>
+                  <td className="px-3 py-2 text-slate-500">{formatDate(b.date)}</td>
+                  <td className="px-3 py-2">
+                    {b.paymentStatus ? <StatusBadge status={b.paymentStatus} size="xs" variant="outline" /> : '-'}
+                  </td>
+                  <td className="px-3 py-2 text-slate-900">
+                    {b.amountPaid !== null && b.amountPaid !== undefined ? formatPeso(toNumber(b.amountPaid)) : '-'}
+                  </td>
+                  <td className="px-3 py-2">
+                    <StatusBadge status={getCustomerServiceStatus(b)} size="xs" variant="outline" />
+                  </td>
+                  <td className="px-3 py-2">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="Booking actions">
+                          <MoreVertical size={18} />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-fit min-w-0 whitespace-nowrap">
+                        <DropdownMenuItem onClick={() => setViewBooking(b)} className="cursor-pointer">
+                          <Eye size={16} className="mr-2" /> View
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </td>
+                </tr>
+              ))}
               {!paginated.length && (
                 <tr>
-                  <td colSpan={8} className="px-3 py-8 text-center text-slate-500">
+                  <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
                     No post-service records found.
                   </td>
                 </tr>
@@ -434,305 +238,14 @@ export default function PostService() {
           </table>
         </div>
 
-        {/* Pagination */}
-        <TablePagination page={safePage} totalPages={totalPages} totalItems={filtered.length} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
+        <TablePagination page={safePage} totalPages={totalPages} totalItems={list.total} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
 
-      {/* View Modal */}
+      {/* View Modal: the same record view Customer Service sees, including what the driver submitted */}
       <Dialog open={!!viewBooking} onOpenChange={() => setViewBooking(null)}>
         <DialogContent hideCloseButton aria-describedby={undefined} className="flex max-h-[90vh] w-[calc(100%-2rem)] max-w-[480px] flex-col gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 shadow-2xl sm:rounded-2xl">
           <ModalHeader title="Post-service record" closeLabel="Close post-service record" />
-          {viewBooking && (
-            <>
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f1f4fa] p-4">
-              <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-                <SectionHeading>Booking details</SectionHeading>
-                <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
-                  <Detail label="Booking no." value={viewBooking.bookingNo || 'Not recorded'} />
-                  <Detail label="Client" value={viewBooking.client || 'Not recorded'} />
-                  <Detail label="Service" value={viewBooking.service || 'Not recorded'} />
-                  <Detail label="Service date" value={formatPostServiceDate(viewBooking.date)} />
-                </div>
-              </section>
-
-              <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-                <SectionHeading>Payment</SectionHeading>
-                <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
-                  <div><p className="text-sm text-slate-600">Payment</p><span className={`mt-1 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${viewBooking.paymentStatus?.toLowerCase() === 'paid' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>{viewBooking.paymentStatus || 'Not recorded'}</span></div>
-                  <Detail label="Amount paid" value={viewBooking.amountPaid !== null && viewBooking.amountPaid !== undefined ? formatPeso(viewBooking.amountPaid) : 'Not recorded'} />
-                  <Detail label="Downpayment" value={toNumber(viewBooking.downpayment) > 0 ? formatPeso(toNumber(viewBooking.downpayment)) : 'None recorded'} />
-                  <Detail label="Remaining balance" value={formatPeso(viewBooking.remainingBalance ?? remainingBalance(viewBooking.amount, viewBooking.downpayment, viewBooking.amountPaid))} />
-                </div>
-              </section>
-
-              <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-                <SectionHeading>Completion</SectionHeading>
-                <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
-                  <Detail label="Arrival time" value={viewBooking.arrivalTime || 'Not recorded'} muted={!viewBooking.arrivalTime} />
-                  <div><p className="text-sm text-slate-600">Status</p><span className={`mt-1 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${viewBooking.issueReported ? 'border-red-300 bg-red-50 text-red-700' : viewBooking.postServiceStatus === 'Finalized' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>{viewBooking.issueReported ? 'Issue Reported' : viewBooking.postServiceStatus || 'Pending Review'}</span></div>
-                </div>
-                <div className="mt-3 rounded-xl border-l-[3px] border-[#e8b800] bg-slate-50 p-3">
-                  <p className="text-sm text-slate-600">Completion notes</p>
-                  <p className={`mt-1 break-words text-sm leading-relaxed ${viewBooking.completionNotes ? 'text-slate-800' : 'text-slate-400'}`}>{viewBooking.completionNotes || 'No notes recorded.'}</p>
-                </div>
-              </section>
-
-              {Array.isArray(viewBooking.additionalMaterials) && viewBooking.additionalMaterials.length > 0 && <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm"><SectionHeading>Trip add-ons</SectionHeading><p className="mt-3 text-sm leading-relaxed text-slate-800">{viewBooking.additionalMaterials.join(', ')}</p></section>}
-              {viewBooking.issueReported && (
-                <section className="rounded-2xl border border-red-200 bg-red-50 p-4"><SectionHeading>Issue details</SectionHeading><p className="mt-3 text-sm leading-relaxed text-red-800">{viewBooking.issueDetails || 'No details provided.'}</p></section>
-              )}
-            </div>
-            <footer className="flex shrink-0 justify-end border-t border-slate-200 bg-white px-4 py-3"><DialogClose className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Close</DialogClose></footer>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Modal */}
-      <Dialog open={!!editBooking} onOpenChange={closeEdit}>
-        <DialogContent
-          hideCloseButton
-          aria-describedby={undefined}
-          className="flex max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl flex-col gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 shadow-2xl"
-        >
-          {editBooking && (
-            <>
-              <ModalHeader
-                title="Trip completion"
-                closeLabel="Close trip completion"
-              />
-
-              <div className="max-h-[70vh] space-y-3 overflow-y-auto bg-[#f1f4fa] p-4">
-                <section className="rounded-xl border border-slate-200/70 bg-white p-4">
-                  <SectionHeading>Booking details</SectionHeading>
-                  <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3">
-                    <Detail label="Booking no." value={editBooking.bookingNo || 'Not recorded'} />
-                    <Detail label="Client" value={editBooking.client || 'Not recorded'} />
-                    <Detail label="Service" value={editBooking.service || 'Not recorded'} />
-                  </div>
-                </section>
-                <section className="rounded-xl border border-slate-200/70 bg-white p-4">
-                  <SectionHeading>Payment</SectionHeading>
-                  <div className="mt-3 grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-slate-600">Payment method</p>
-                      <p className="mt-1 text-base font-medium text-slate-900">{editBooking.paymentMethod || 'Not selected'}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-slate-600">Booking amount</p>
-                      <p className="mt-1 text-base font-medium text-slate-900">{formatCompletionAmount(editBooking.amount)}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-slate-600">Downpayment</p>
-                      <p className="mt-1 text-base font-medium text-slate-900">{toNumber(editBooking.downpayment) > 0 ? formatCompletionAmount(editBooking.downpayment) : 'None recorded'}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-slate-600">Remaining balance</p>
-                      <p className="mt-1 text-base font-semibold text-[#1a1f6e]">{formatCompletionAmount(remainingBalance(
-                        toNumber(editBooking.amount) + additionalMaterials.reduce(
-                          (total, name) => total + (PROTECTIVE_MATERIALS.find((material) => material.name === name)?.price || 0),
-                          0,
-                        ),
-                        editBooking.downpayment,
-                        editBooking.amountPaid,
-                      ))}</p>
-                    </div>
-                  </div>
-                </section>
-
-                <section className="rounded-xl border border-slate-200/70 bg-white p-4">
-                  <div className="flex items-center gap-2">
-                    <span className="h-4 w-[3px] rounded-full bg-[#e8b800]" aria-hidden="true" />
-                    <h3 className="text-xs font-medium uppercase tracking-wider text-[#1a1f6e]">Add-ons</h3>
-                  </div>
-                  <p className="mt-2 text-sm text-slate-600">Select additional protective materials requested during the trip.</p>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    {PROTECTIVE_MATERIALS.map((material) => {
-                      const selected = additionalMaterials.includes(material.name);
-                      return (
-                        <label
-                          key={material.name}
-                          className={selected
-                            ? 'flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-[#1a1f6e] bg-[#eef0fa] px-3 py-2.5'
-                            : 'flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 py-2.5'}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selected}
-                            onChange={() => setAdditionalMaterials((current) => selected
-                              ? current.filter((name) => name !== material.name)
-                              : [...current, material.name])}
-                            className="h-[18px] w-[18px] shrink-0 accent-[#1a1f6e]"
-                          />
-                          <span className="min-w-0 flex-1 text-sm text-slate-900">{material.name}</span>
-                          <span className="shrink-0 text-sm font-medium text-[#1a1f6e]">{formatCompletionAmount(material.price)}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                <section className="rounded-xl border border-slate-200/70 bg-white p-4">
-                  <div className="mb-3 flex items-center gap-2">
-                    <span className="h-4 w-[3px] rounded-full bg-[#e8b800]" aria-hidden="true" />
-                    <h3 className="text-xs font-medium uppercase tracking-wider text-[#1a1f6e]">
-                      Arrival time <span className="text-red-600">*</span>
-                    </h3>
-                  </div>
-                  <div
-                    id="arrivalTime"
-                    className="flex flex-wrap items-center gap-2"
-                    role="group"
-                    aria-label="Arrival time"
-                    onBlur={() => markTouched('arrivalTime')}
-                  >
-                    <input
-                      type="number"
-                      min="1"
-                      max="12"
-                      inputMode="numeric"
-                      value={arrivalHour}
-                      onChange={(event) => handleArrivalHourChange(event.target.value)}
-                      placeholder="HH"
-                      aria-label="Arrival hour"
-                      aria-invalid={touched.arrivalTime && !arrivalTime}
-                      className={touched.arrivalTime && !arrivalTime
-                        ? 'h-10 w-[70px] rounded-lg border border-red-500 bg-white px-2 text-center text-sm text-slate-900 outline-none focus:ring-2 focus:ring-red-500/20'
-                        : 'h-10 w-[70px] rounded-lg border border-slate-300 bg-white px-2 text-center text-sm text-slate-900 outline-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20'}
-                    />
-                    <span className="text-base font-medium text-slate-600" aria-hidden="true">:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="59"
-                      inputMode="numeric"
-                      value={arrivalMinute}
-                      onChange={(event) => handleArrivalMinuteChange(event.target.value)}
-                      placeholder="MM"
-                      aria-label="Arrival minute"
-                      aria-invalid={touched.arrivalTime && !arrivalTime}
-                      className={touched.arrivalTime && !arrivalTime
-                        ? 'h-10 w-[70px] rounded-lg border border-red-500 bg-white px-2 text-center text-sm text-slate-900 outline-none focus:ring-2 focus:ring-red-500/20'
-                        : 'h-10 w-[70px] rounded-lg border border-slate-300 bg-white px-2 text-center text-sm text-slate-900 outline-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20'}
-                    />
-                    <div className="inline-flex h-10 overflow-hidden rounded-lg border border-slate-300" role="group" aria-label="AM or PM">
-                      {(['AM', 'PM'] as const).map((period) => (
-                        <button
-                          key={period}
-                          type="button"
-                          aria-pressed={arrivalPeriod === period}
-                          onClick={() => handleArrivalPeriodChange(period)}
-                          className={arrivalPeriod === period
-                            ? 'h-10 min-w-[48px] bg-[#030848] px-3 text-sm font-medium text-white'
-                            : 'h-10 min-w-[48px] bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50'}
-                        >
-                          {period}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {touched.arrivalTime && !arrivalTime && <p className="mt-1 text-xs text-red-600">This field is required.</p>}
-                </section>
-
-                <section className="rounded-xl border border-slate-200/70 bg-white p-4">
-                  <div className="mb-3 flex items-center gap-2">
-                    <span className="h-4 w-[3px] rounded-full bg-[#e8b800]" aria-hidden="true" />
-                    <h3 className="text-xs font-medium uppercase tracking-wider text-[#1a1f6e]">Trip notes</h3>
-                  </div>
-                  <label
-                    htmlFor="serviceCompleted"
-                    className="mb-3 flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-800"
-                  >
-                    <input
-                      id="serviceCompleted"
-                      type="checkbox"
-                      checked={serviceCompleted}
-                      onChange={(event) => { setServiceCompleted(event.target.checked); markTouched('serviceCompleted'); }}
-                      onBlur={() => markTouched('serviceCompleted')}
-                      aria-invalid={touched.serviceCompleted && !serviceCompleted}
-                      className="h-[18px] w-[18px] shrink-0 accent-[#1a1f6e]"
-                    />
-                    <span className="flex-1">Service successfully completed</span>
-                    {serviceCompleted && <CheckCircle size={16} className="text-emerald-600" aria-hidden="true" />}
-                  </label>
-                  {touched.serviceCompleted && !serviceCompleted && <p className="mb-3 text-xs text-red-600">This field is required.</p>}
-
-                  <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
-                    <input
-                      id="issueReported"
-                      type="checkbox"
-                      checked={issueReported}
-                      onChange={(event) => setIssueReported(event.target.checked)}
-                      className="h-[18px] w-[18px] shrink-0 accent-amber-700"
-                    />
-                    <TriangleAlert size={16} className="shrink-0 text-amber-700" aria-hidden="true" />
-                    <span>Issues happened during the trip</span>
-                  </label>
-
-                  {issueReported && (
-                    <div className="mt-3">
-                      <label htmlFor="issueDetails" className="mb-1.5 block text-sm font-medium text-slate-700">
-                        Issue details
-                      </label>
-                      <Textarea
-                        id="issueDetails"
-                        value={issueDetails}
-                        onChange={(event) => setIssueDetails(event.target.value)}
-                        placeholder="Describe the issue..."
-                        rows={3}
-                        className="w-full rounded-lg border-slate-300 bg-white text-sm text-slate-900"
-                      />
-                    </div>
-                  )}
-
-                  <div className="mt-3">
-                    <label htmlFor="completionNotes" className="mb-1.5 block text-sm font-medium text-slate-700">Completion notes</label>
-                    <Textarea
-                      id="completionNotes"
-                      value={completionNotes}
-                      onChange={(event) => setCompletionNotes(event.target.value)}
-                      placeholder="Enter notes about the service completion..."
-                      rows={3}
-                      className="w-full rounded-lg border-slate-300 text-sm text-slate-900"
-                    />
-                    <div className="mt-1 flex justify-end text-xs text-slate-500">
-                      {completionNotes.trim() ? completionNotes.trim().split(/\s+/).length : 0} / {COMPLETION_TEXT_MAX_WORDS} words
-                    </div>
-                  </div>
-                </section>
-
-                {!finalizeValidation.isValid && (
-                  <p className="text-sm text-red-600">Please {finalizeValidation.missing.join(', ')} to finalize.</p>
-                )}
-              </div>
-
-              <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
-                <button
-                  type="button"
-                  onClick={closeEdit}
-                  className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSave(true)}
-                  disabled={saving}
-                  className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {saving ? 'Finalizing...' : 'Finalize Booking'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSave(false)}
-                  disabled={saving}
-                  className="inline-flex h-10 w-fit items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#151b4f] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {saving ? 'Saving...' : <><CheckCircle2 size={16} /> Save completion</>}
-                </button>
-              </div>
-            </>
-          )}
+          {viewBooking && <PostServiceDetails booking={viewBooking} />}
         </DialogContent>
       </Dialog>
     </div>

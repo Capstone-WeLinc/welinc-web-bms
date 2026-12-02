@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/Dropdown';
 import { api } from '../../lib/api';
+import { usePagedList } from '../../lib/paged-list';
 import { normalizeBookingStatus, formatBookingAmount, downpaymentChanged, downpaymentError, downpaymentValue } from '../../lib/booking';
 
 type BookingFilter = BookingStatus | 'All';
@@ -60,7 +61,6 @@ function toDateFilterValue(value?: string | null) {
 }
 
 export default function Bookings() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -85,36 +85,21 @@ export default function Bookings() {
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
 
-  const filtered = bookings.filter(b => {
-    const targetId = (b.bookingNo ?? '').toString();
-    const displayedStatus = normalizeBookingStatus(b.status);
-    const bookingDate = toDateFilterValue(b.date);
-    const matchSearch = targetId.toLowerCase().includes(search.toLowerCase()) || b.client.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = statusFilter === 'All' ? true : displayedStatus === statusFilter;
-    const matchDateRange = (!dateFrom && !dateTo) || (
-      Boolean(bookingDate) &&
-      (!dateFrom || bookingDate >= dateFrom) &&
-      (!dateTo || bookingDate <= dateTo)
-    );
-    return matchSearch && matchStatus && matchDateRange;
-  });
-
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, statusFilter, dateFrom, dateTo]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginated = filtered.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage);
+  // Spec bms/0041: one page at a time from the server, with the filters and the six status counts
+  const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; rescheduled: number; completed: number; cancelled: number }>(
+    '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, rescheduled: 0, completed: 0, cancelled: 0 },
+  );
+  const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
+  const safePage = list.page;
+  const paginated = list.items;
 
   const kpis = [
-    { label: 'For Plotting', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'For Plotting').length, color: '#f59e0b', icon: CalendarDays },
-    { label: 'Assigned', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'Assigned').length, color: '#6366f1', icon: Clock3 },
-    { label: 'For Verification', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'For Verification').length, color: '#8b5cf6', icon: ShieldCheck },
-    { label: 'Rescheduled', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'Rescheduled').length, color: '#06b6d4', icon: CalendarDays },
-    { label: 'Completed', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'Completed').length, color: '#10b981', icon: CheckCircle },
-    { label: 'Cancelled', value: bookings.filter(b => normalizeBookingStatus(b.status) === 'Cancelled').length, color: '#94a3b8', icon: XCircle },
+    { label: 'For Plotting', value: list.counts.forPlotting, color: '#f59e0b', icon: CalendarDays },
+    { label: 'Assigned', value: list.counts.assigned, color: '#6366f1', icon: Clock3 },
+    { label: 'For Verification', value: list.counts.forVerification, color: '#8b5cf6', icon: ShieldCheck },
+    { label: 'Rescheduled', value: list.counts.rescheduled, color: '#06b6d4', icon: CalendarDays },
+    { label: 'Completed', value: list.counts.completed, color: '#10b981', icon: CheckCircle },
+    { label: 'Cancelled', value: list.counts.cancelled, color: '#94a3b8', icon: XCircle },
   ];
 
   async function handleReschedule() {
@@ -205,8 +190,7 @@ export default function Bookings() {
     if (!Object.keys(changes).length) { setEditBooking(null); setSavingBooking(false); toast.info('No booking changes to submit.'); return; }
     try {
       await api.put(`/booking/${id}/details`, { changes });
-      const refreshed = await api.get('/booking');
-      setBookings(refreshed.data);
+      await list.refresh();
       setEditBooking(null);
       setEditOriginal(null);
       toast.success('Booking updated.');
@@ -221,8 +205,7 @@ export default function Bookings() {
     if (!discrepancyModal || !discrepancyNote.trim()) return;
     api.put(`/booking/${discrepancyModal.id}/details`, { changes: { discrepancyNote: discrepancyNote.trim(), flagged: true } })
       .then(async () => {
-        const refreshed = await api.get('/booking');
-        setBookings(refreshed.data);
+        await list.refresh();
         toast.success('Booking discrepancy flagged.');
         setDiscrepancyModal(null); setDiscrepancyNote('');
       }).catch((error: unknown) => toast.error('Unable to submit discrepancy', { description: getApiErrorMessage(error, 'Please try again.') }));
@@ -263,13 +246,12 @@ export default function Bookings() {
         status: booking.status ?? 'For Plotting',
       };
       await api.post('/booking', payload);
-      const r = await api.get('/booking');
-      setBookings(r.data);
+      await list.refresh();
       toast.success('Booking added successfully.');
     } catch (err) {
       console.error('Failed to create booking', err);
       toast.error('Unable to create booking', { description: getApiErrorMessage(err, 'Please check the booking details and try again.') });
-      try { const r = await api.get('/booking'); setBookings(r.data); } catch { /* Keep the current list when an optional refresh fails. */ }
+      await list.refresh(); // Keeps the current page when this optional refresh fails
     }
   }
 
@@ -297,16 +279,6 @@ export default function Bookings() {
       setSearchParams({ status });
     }
   }
-
-  useEffect(() => {
-    let mounted = true;
-    api.get('/booking')
-      .then((r) => {
-        if (mounted) setBookings(r.data);
-      })
-      .catch(() => {});
-    return () => { mounted = false; };
-  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -434,7 +406,7 @@ export default function Bookings() {
         </div>
 
         {/* Pagination */}
-        <TablePagination page={safePage} totalPages={totalPages} totalItems={filtered.length} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
+        <TablePagination page={safePage} totalPages={totalPages} totalItems={list.total} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
 
       <BookingDetailsDialog booking={viewBooking} onClose={() => setViewBooking(null)} />

@@ -2,14 +2,14 @@ import type { ApiCrew } from '../../lib/api-shapes';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import PageHeader from '../../components/pageheader/Pageheader';
 import CardPagination from '../../components/ui/CardPagination';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Contact, Eye, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX, Users } from 'lucide-react';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { api } from '../../lib/api';
 import { formatPhoneLocal } from '../../lib/phone';
 import type { CrewStatus, Driver, Helper, Vehicle, VehicleStatus } from '../../lib/types';
 import { Dialog, DialogContent } from '../../components/ui/Dialog';
-import { FRESH_FLEET, filterOptions, fleetUpdatedLabel, readAvailability, type FleetSource } from '../../lib/fleet-source';
+import { FRESH_FLEET, availabilityPageUrl, filterOptions, fleetUpdatedLabel, readAvailabilityPage, type FleetSource } from '../../lib/fleet-source';
 
 type ActiveTab = 'vehicles' | 'drivers' | 'helpers';
 
@@ -158,10 +158,10 @@ function getDisplayVehicleStatus(vehicle: Vehicle): DisplayVehicleStatus {
 }
 
 type RawVehicle = Partial<Omit<VehicleAvailabilityRecord, 'status'>> & { status?: string };
-type AvailabilityAnswer = RawVehicle[] | { vehicles?: RawVehicle[]; fleet?: FleetSource };
-// `include=fleet` adds whether the list is VMMS's latest answer or the last copy (spec bms/0026)
-const AVAILABILITY_URL = '/bms/config/vehicles/availability?include=fleet';
-const vehicleType = (vehicle: VehicleAvailabilityRecord) => vehicle.truckTypeId || vehicle.type || '';
+type AvailabilityAnswer = RawVehicle[] | { vehicles?: RawVehicle[]; fleet?: FleetSource; total?: number; page?: number; garages?: string[]; types?: string[] };
+// The server searches, filters and pages the trucks, and reads bookings only for the page shown
+// (spec bms/0032); `include=fleet` adds whether the list is VMMS's latest answer (spec bms/0026).
+const SEARCH_DELAY_MS = 300;
 
 export default function VehicleAvailability() {
   const [vehicles, setVehicles] = useState<VehicleAvailabilityRecord[]>([]);
@@ -177,28 +177,58 @@ export default function VehicleAvailability() {
   const [typeFilter, setTypeFilter] = useState<string>('All');
   const [fleet, setFleet] = useState<FleetSource>(FRESH_FLEET);
   const [page, setPage] = useState(1);
+  // Spec bms/0032: the server sends one page of trucks, how many match, and the filter menus' values
+  const [vehiclesTotal, setVehiclesTotal] = useState(0);
+  const [vehicleGarages, setVehicleGarages] = useState<string[]>([]);
+  const [vehicleTypes, setVehicleTypes] = useState<string[]>([]);
+  const [vehicleSearch, setVehicleSearch] = useState('');
+  const vehicleRequest = useRef(0);
+  const vehiclePageUrl = useRef('');
 
   const [viewVehicle, setViewVehicle] = useState<VehicleAvailabilityRecord | null>(null);
   const [viewDriver, setViewDriver] = useState<Driver | null>(null);
   const [viewHelper, setViewHelper] = useState<Helper | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
-
-    setVehiclesLoading(true);
-    setVehiclesError(false);
-    api.get<AvailabilityAnswer>(AVAILABILITY_URL)
+  // Only the latest request may fill the list, so a slow answer for an older page or search is dropped.
+  // `quiet` (the background refresh) keeps the cards on screen and shows no error.
+  const loadVehicles = useCallback((url: string, quiet: boolean) => {
+    const request = ++vehicleRequest.current;
+    return api.get<AvailabilityAnswer>(url)
       .then((response) => {
-        if (!mounted) return;
-        const answer = readAvailability(response.data, normalizeVehicle);
+        if (request !== vehicleRequest.current) return;
+        const answer = readAvailabilityPage(response.data, normalizeVehicle);
         setVehicles(answer.vehicles);
         setFleet(answer.fleet);
+        setVehiclesTotal(answer.total);
+        setVehicleGarages(answer.garages);
+        setVehicleTypes(answer.types);
+        // The server shows the last page when the list shrank under the one asked for
+        if (answer.page !== null) setPage(answer.page);
+        setVehiclesError(false);
       })
       .catch((error) => {
+        if (quiet || request !== vehicleRequest.current) return;
         console.error('Failed to load vehicle availability', error);
-        if (mounted) setVehiclesError(true);
+        setVehiclesError(true);
       })
-      .finally(() => { if (mounted) setVehiclesLoading(false); });
+      .finally(() => { if (request === vehicleRequest.current) setVehiclesLoading(false); });
+  }, []);
+
+  // Typing waits a moment before asking the server again.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVehicleSearch(search), SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (activeTab !== 'vehicles') return;
+    const url = availabilityPageUrl({ page, pageSize: CARDS_PER_PAGE, search: vehicleSearch, status: statusFilter, garage: garageFilter, type: typeFilter });
+    vehiclePageUrl.current = url;
+    void loadVehicles(url, false);
+  }, [activeTab, page, vehicleSearch, statusFilter, garageFilter, typeFilter, vehicleRetry, loadVehicles]);
+
+  useEffect(() => {
+    let mounted = true;
 
     api.get<ApiCrew[]>('/bms/config/drivers')
       .then((response) => {
@@ -232,17 +262,14 @@ export default function VehicleAvailability() {
       if (document.visibilityState !== 'visible') return;
       api.get<ApiCrew[]>('/bms/config/drivers').then((response) => { if (response.data.length > 0) setDrivers(response.data.map(normalizeDriver)); }).catch(() => undefined);
       api.get<Helper[]>('/bms/config/helpers').then((response) => setHelpers((response.data ?? []).map(normalizeHelper))).catch(() => undefined);
-      api.get<AvailabilityAnswer>(AVAILABILITY_URL).then((response) => {
-        const answer = readAvailability(response.data, normalizeVehicle);
-        setVehicles(answer.vehicles);
-        setFleet(answer.fleet);
-      }).catch(() => undefined);
+      // The page of trucks on screen, as it is now
+      if (vehiclePageUrl.current) void loadVehicles(vehiclePageUrl.current, true);
     };
     const timer = window.setInterval(refresh, 60000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
-  }, []);
+  }, [loadVehicles]);
 
   const activeFilters = activeTab === 'vehicles' ? VEHICLE_FILTERS : activeTab === 'helpers' ? HELPER_FILTERS : DRIVER_FILTERS;
   const searchPlaceholder = activeTab === 'vehicles'
@@ -251,27 +278,9 @@ export default function VehicleAvailability() {
       ? 'Search drivers...'
       : 'Search helpers...';
 
-  const filteredVehicles = vehicles.filter((vehicle) => {
-    const query = search.toLowerCase();
-    const displayStatus = getDisplayVehicleStatus(vehicle);
-    const matchesSearch = [
-      vehicle.plate,
-      vehicle.alias,
-      vehicle.type,
-      vehicle.brand,
-      vehicle.model,
-      fullVehicleModel(vehicle),
-      vehicle.driver?.name || '',
-      ...(vehicle.helpers || []).map(helper => helper.name),
-      vehicle.garage || '',
-    ].some(value => String(value || '').toLowerCase().includes(query));
-    const matchesStatus = statusFilter === 'All' || displayStatus === statusFilter;
-    const matchesGarage = garageFilter === 'All' || (vehicle.garage || '').trim() === garageFilter;
-    const matchesType = typeFilter === 'All' || vehicleType(vehicle).trim() === typeFilter;
-    return matchesSearch && matchesStatus && matchesGarage && matchesType;
-  });
-  const garageOptions = filterOptions(vehicles.map(vehicle => vehicle.garage));
-  const typeOptions = filterOptions(vehicles.map(vehicleType));
+  // The server already searched and filtered the trucks by the same fields (spec bms/0032)
+  const garageOptions = filterOptions(vehicleGarages);
+  const typeOptions = filterOptions(vehicleTypes);
 
   const filteredDrivers = drivers.filter((driver) => {
     const query = search.toLowerCase();
@@ -294,12 +303,14 @@ export default function VehicleAvailability() {
     return matchesSearch && matchesStatus;
   });
 
-  const filtered = activeTab === 'vehicles' ? filteredVehicles : activeTab === 'drivers' ? filteredDrivers : filteredHelpers;
+  const filtered = activeTab === 'vehicles' ? vehicles : activeTab === 'drivers' ? filteredDrivers : filteredHelpers;
+  // Trucks come a page at a time with the count of all matches; drivers and helpers are paged here
+  const totalItems = activeTab === 'vehicles' ? vehiclesTotal : filtered.length;
 
   // Card pagination: the live refresh can shrink the list, so the page is clamped to what exists.
-  const pageCount = Math.max(1, Math.ceil(filtered.length / CARDS_PER_PAGE));
+  const pageCount = Math.max(1, Math.ceil(totalItems / CARDS_PER_PAGE));
   const currentPage = Math.min(page, pageCount);
-  const paginated = filtered.slice((currentPage - 1) * CARDS_PER_PAGE, currentPage * CARDS_PER_PAGE);
+  const paginated = activeTab === 'vehicles' ? vehicles : filtered.slice((currentPage - 1) * CARDS_PER_PAGE, currentPage * CARDS_PER_PAGE);
 
   // A new tab, search or filter starts again from the first page.
   useEffect(() => {
@@ -370,7 +381,7 @@ export default function VehicleAvailability() {
               <div className="flex min-h-56 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200/70 bg-white text-center shadow-sm">
                 <AlertCircle className="h-8 w-8 text-rose-500" aria-hidden="true" />
                 <p className="text-sm font-medium text-slate-800">Vehicle data could not be loaded.</p>
-                <button type="button" onClick={() => setVehicleRetry(value => value + 1)} className="rounded-lg bg-[#1a1f6e] px-4 py-2 text-sm font-medium text-white">Retry</button>
+                <button type="button" onClick={() => { setVehiclesLoading(true); setVehicleRetry(value => value + 1); }} className="rounded-lg bg-[#1a1f6e] px-4 py-2 text-sm font-medium text-white">Retry</button>
               </div>
             ) : <VehicleGrid
               vehicles={paginated as VehicleAvailabilityRecord[]}
@@ -393,9 +404,9 @@ export default function VehicleAvailability() {
           )}
         </div>
 
-        {filtered.length > 0 && !(activeTab === 'vehicles' && (vehiclesLoading || vehiclesError)) && (
+        {totalItems > 0 && !(activeTab === 'vehicles' && (vehiclesLoading || vehiclesError)) && (
           <div className="mt-5">
-            <CardPagination page={currentPage} pageSize={CARDS_PER_PAGE} totalItems={filtered.length} itemLabel={activeTab} onPageChange={setPage} />
+            <CardPagination page={currentPage} pageSize={CARDS_PER_PAGE} totalItems={totalItems} itemLabel={activeTab} onPageChange={setPage} />
           </div>
         )}
       </div>

@@ -4,7 +4,7 @@ import type { JobOrder } from './types';
 
 type NewJobOrder = Pick<JobOrder, 'bookingId' | 'bookingNo' | 'client' | 'serviceDate' | 'truck' | 'team' | 'totalAmount' | 'paymentStatus' | 'status'>;
 
-function normalizeApiJobOrders(value: unknown): JobOrder[] {
+export function normalizeApiJobOrders(value: unknown): JobOrder[] {
   if (!Array.isArray(value)) return [];
   return value.map((item: ApiJobOrder) => ({
     ...item,
@@ -22,14 +22,19 @@ function normalizeApiJobOrders(value: unknown): JobOrder[] {
   }));
 }
 
-export async function getJobOrders(): Promise<JobOrder[]> {
-  const [orders, work] = await Promise.allSettled([
-    api.get<JobOrder[]>('/job-order'),
-    api.get<Array<{ bookingId: string; amount: number | null; paymentStatus: string }>>('/post-service'),
-  ]);
-  if (orders.status === 'rejected') throw orders.reason;
-  const byBooking = new Map((work.status === 'fulfilled' ? work.value.data : []).map((item) => [item.bookingId, item]));
-  return normalizeApiJobOrders(orders.value.data).map((order) => {
+/**
+ * Spec bms/0042: the Job Order page's rows from GET /job-order/page, with each one's amount and
+ * payment status from its post-service record (only the rows' own, 1000 bookings at a time), merged
+ * exactly as the whole lists used to be. Without the post-service records the rows keep their own.
+ */
+export async function withPostService<T extends { booking?: { id: string } }>(items: T[]): Promise<(JobOrder & { booking?: T['booking'] })[]> {
+  const ids = items.map((item) => item.booking?.id).filter((id): id is string => Boolean(id));
+  const batches: string[][] = [];
+  for (let start = 0; start < ids.length; start += 1000) batches.push(ids.slice(start, start + 1000));
+  const work = await Promise.all(batches.map((batch) => api.post<Array<{ bookingId: string; amount: number | null; paymentStatus: string }>>('/post-service/for-bookings', { bookingUuids: batch })))
+    .then((answers) => answers.flatMap((answer) => answer.data), () => [] as Array<{ bookingId: string; amount: number | null; paymentStatus: string }>);
+  const byBooking = new Map(work.map((item) => [item.bookingId, item]));
+  return normalizeApiJobOrders(items).map((order) => {
     const outcome = byBooking.get(order.bookingId);
     return outcome ? { ...order, totalAmount: String(outcome.amount ?? 0), paymentStatus: outcome.paymentStatus } : order;
   });
