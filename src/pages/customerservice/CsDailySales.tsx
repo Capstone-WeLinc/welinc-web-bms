@@ -122,7 +122,10 @@ function ViewDialog({ entry, open, onClose }: { entry: DailySalesEntry | null; o
 
 export default function CsDailySales() {
   const { user } = useApp();
+  /** Spec bms/0043: the verified sales on this page, and how many there are in all. */
   const [entries, setEntries] = useState<DailySalesEntry[]>([]);
+  const [salesTotal, setSalesTotal] = useState(0);
+  const [salesToken, setSalesToken] = useState(0);
   const [summary, setSummary] = useState<DailySalesSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
@@ -157,28 +160,27 @@ export default function CsDailySales() {
     setLoading(true);
 
     Promise.all([
-      api.get<DailySalesEntry[]>('/daily-sales?completedOnly=true'),
       api.get<DailySalesSummary>(`/daily-sales/summary?date=${today}&completedOnly=true`),
       api.get<Worklist>('/daily-sales/drafts'),
     ])
-      .then(([entriesRes, summaryRes, worklistRes]) => {
+      .then(([summaryRes, worklistRes]) => {
         if (mounted) {
-          setEntries(entriesRes.data ?? []);
           setSummary(summaryRes.data ?? null);
           setWorklist({ ready: worklistRes.data?.ready ?? [], awaiting: worklistRes.data?.awaiting ?? [] });
+          setSalesToken((value) => value + 1);
         }
       })
       .catch(() => {
         if (mounted) {
           toast.error('Failed to load daily sales reports');
           setEntries([]);
+          setSalesTotal(0);
           setSummary(null);
           setWorklist({ ready: [], awaiting: [] });
+          setLoading(false);
         }
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
       });
+    // On success the table stops loading once its first page of sales arrives
 
     return () => {
       mounted = false;
@@ -220,7 +222,8 @@ export default function CsDailySales() {
     }
   }
 
-  const rows = useMemo<TableRow[]>(() => [
+  // The worklist (records to submit, then those awaiting approval) comes first, then the verified sales
+  const workRows = useMemo<TableRow[]>(() => [
     ...worklist.ready.map((draft): TableRow => ({
       kind: 'ready', key: `ready-${draft.bookingUuid}`, date: draft.completedOn, clientName: draft.clientName,
       bookingNo: draft.bookingNo, amount: draft.amount, method: methodChoices[draft.bookingUuid] || draft.method,
@@ -230,18 +233,45 @@ export default function CsDailySales() {
       kind: 'awaiting', key: `awaiting-${item.id}`, date: item.submittedOn, clientName: item.clientName,
       bookingNo: item.bookingNo, amount: item.amount, method: item.method, reference: item.reference,
     })),
-    ...entries.map((entry): TableRow => ({ kind: 'verified', key: `verified-${entry.id}`, entry })),
-  ], [worklist, entries, methodChoices]);
+  ], [worklist, methodChoices]);
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / rowsPerPage));
+  const totalRows = workRows.length + salesTotal;
+  const totalPages = Math.max(1, Math.ceil(totalRows / rowsPerPage));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedRows = useMemo(() => {
-    const start = (safePage - 1) * rowsPerPage;
-    return rows.slice(start, start + rowsPerPage);
-  }, [rows, safePage, rowsPerPage]);
+  const pageStart = (safePage - 1) * rowsPerPage;
+  // Spec bms/0043: the server sends only the verified sales this page shows
+  const salesOffset = Math.max(0, pageStart - workRows.length);
+  const salesLimit = rowsPerPage - Math.min(rowsPerPage, Math.max(0, workRows.length - pageStart));
+  useEffect(() => {
+    if (!salesToken) return;
+    let mounted = true;
+    const limit = rowsPerPage >= Number.MAX_SAFE_INTEGER ? 'all' : String(Math.max(1, salesLimit));
+    api.get<{ items: DailySalesEntry[]; total: number }>(`/daily-sales/page?completedOnly=true&offset=${salesOffset}&limit=${limit}`)
+      .then(({ data }) => {
+        if (!mounted) return;
+        setEntries(salesLimit > 0 ? data.items ?? [] : []);
+        setSalesTotal(data.total ?? 0);
+      })
+      .catch(() => { if (mounted) toast.error('Failed to load daily sales reports'); })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [salesToken, salesOffset, salesLimit, rowsPerPage]);
+
+  const paginatedRows = useMemo<TableRow[]>(() => [
+    ...workRows.slice(pageStart, pageStart + rowsPerPage),
+    ...entries.map((entry): TableRow => ({ kind: 'verified', key: `verified-${entry.id}`, entry })),
+  ], [workRows, entries, pageStart, rowsPerPage]);
 
   /** Same report PDF as the Admin Reports tabs (Job Order style), in landscape for the sales columns. */
   async function downloadSalesReportPdf() {
+    // Spec bms/0043: the report covers every recorded sale, so it loads them only when asked for
+    let entries: DailySalesEntry[];
+    try {
+      entries = (await api.get<DailySalesEntry[]>('/daily-sales?completedOnly=true')).data ?? [];
+    } catch {
+      toast.error('Failed to load daily sales reports');
+      return;
+    }
     if (!entries.length) {
       toast.error('There are no sales records to export.');
       return;
@@ -341,7 +371,7 @@ export default function CsDailySales() {
           <button
             type="button"
             onClick={downloadSalesReportPdf}
-            disabled={loading || entries.length === 0}
+            disabled={loading || salesTotal === 0}
             title="Download PDF"
             aria-label="Download PDF"
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#d4a72c] text-white shadow-sm transition-colors hover:bg-[#bc9221] disabled:cursor-not-allowed disabled:opacity-50"
@@ -511,7 +541,7 @@ export default function CsDailySales() {
         </div>
 
         {/* Pagination */}
-        <TablePagination page={safePage} totalPages={totalPages} totalItems={rows.length} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
+        <TablePagination page={safePage} totalPages={totalPages} totalItems={totalRows} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
 
       <ViewDialog entry={viewEntry} open={!!viewEntry} onClose={() => setViewEntry(null)} />
