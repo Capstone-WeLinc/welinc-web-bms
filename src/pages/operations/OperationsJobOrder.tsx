@@ -22,7 +22,8 @@ import { useApp } from '../../contexts/AppContext';
 import { buildJobOrderPdf, deduplicateAddress, formatJobOrderDate, formatJobOrderTime, loadJobOrderLogo } from '../../lib/documents/jobOrderDocument';
 import { api } from '../../lib/api';
 import { formatPhoneLocal } from '../../lib/phone';
-import { createJobOrder, getJobOrders } from '../../lib/job-order';
+import { createJobOrder, withPostService } from '../../lib/job-order';
+import { usePagedList } from '../../lib/paged-list';
 import type { JobOrder, ScheduleEntry, Booking } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
 import KPICard from '../../components/shared/KpiCard';
@@ -75,13 +76,10 @@ function normalizeJobOrderStatus(status: string): string {
 }
 
 export default function OperationsJobOrder({ showKpis = false }: { showKpis?: boolean }) {
-  const [jobOrders, setJobOrders] = useState<JobOrder[]>([]);
   const [schedules, setSchedules] = useState<ScheduleEntry[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
   const [vehicles, setVehicles] = useState<ApiVehicle[]>([]);
   const [drivers, setDrivers] = useState<ApiCrew[]>([]);
   const [helpers, setHelpers] = useState<ApiCrew[]>([]);
-  const [loading, setLoading] = useState(true);
   const { user } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Distributed'>('All');
@@ -92,22 +90,37 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
   const [generating, setGenerating] = useState(false);
   const [viewJobOrder, setViewJobOrder] = useState<JobOrder | null>(null);
 
+  // Spec bms/0042: one page at a time from the server, with the search, status filter and the three counts.
+  // Each row carries its booking; its amount and payment status come from its own post-service record.
+  const list = usePagedList<ApiJobOrder & { booking?: Booking }, { total: number; pending: number; distributed: number }, { openWithJobOrder: string[] }>(
+    '/job-order/page', { status: statusFilter, search }, currentPage, rowsPerPage, { total: 0, pending: 0, distributed: 0 },
+    () => toast.error('Failed to load job orders'),
+  );
+  const [jobOrders, setJobOrders] = useState<(JobOrder & { booking?: Booking })[]>([]);
+  const [listLoaded, setListLoaded] = useState(false);
+  const [lookupsLoaded, setLookupsLoaded] = useState(false);
+  const loading = !listLoaded || !lookupsLoaded;
+  useEffect(() => {
+    let current = true;
+    withPostService(list.items).then((rows) => {
+      if (!current) return;
+      setJobOrders(rows);
+      setListLoaded(true);
+    });
+    return () => { current = false; };
+  }, [list.items]);
+
   useEffect(() => {
     let mounted = true;
-    setLoading(true);
     Promise.all([
-      getJobOrders(),
       api.get<ScheduleEntry[]>('/job-order/assigned-bookings'),
-      api.get<Booking[]>('/booking'),
       api.get<ApiVehicle[]>('/bms/config/vehicles'),
       api.get<ApiCrew[]>('/bms/config/drivers'),
       api.get<ApiCrew[]>('/bms/config/helpers'),
     ])
-      .then(([jobOrders, sRes, bRes, vRes, dRes, hRes]) => {
+      .then(([sRes, vRes, dRes, hRes]) => {
         if (mounted) {
-          setJobOrders(jobOrders);
           setSchedules(sRes.data ?? []);
-          setBookings(bRes.data ?? []);
           setVehicles(vRes.data ?? []);
           setDrivers(dRes.data ?? []);
           setHelpers(hRes.data ?? []);
@@ -117,49 +130,41 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
         if (mounted) toast.error('Failed to load job orders');
       })
       .finally(() => {
-        if (mounted) setLoading(false);
+        if (mounted) setLookupsLoaded(true);
       });
     return () => { mounted = false; };
   }, []);
 
   const refresh = async () => {
-    setJobOrders(await getJobOrders());
+    await list.refresh();
   };
 
-  const filtered = useMemo(() => {
-    return jobOrders.filter((jo) => {
-      const q = search.toLowerCase();
-      const matchSearch = (jo.jobOrderNo || jo.id).toLowerCase().includes(q) || jo.client.toLowerCase().includes(q) || (jo.bookingNo ?? '').toLowerCase().includes(q);
-      const jobStatus = normalizeJobOrderStatus(String(jo.status || '')).toLowerCase();
-      const matchStatus = statusFilter === 'All'
-        ? true
-        : jobStatus === statusFilter.toLowerCase();
-      return matchSearch && matchStatus;
-    });
-  }, [jobOrders, search, statusFilter]);
+  /** Every job order the search and status filter match, with its booking and payment (the PDF report). */
+  async function allFiltered() {
+    const { data } = await api.get<{ items: (ApiJobOrder & { booking?: Booking })[] }>('/job-order/page', { params: { status: statusFilter, search, page: 1, pageSize: 'all' } });
+    return withPostService(data.items);
+  }
 
   useEffect(() => {
     setCurrentPage(1);
   }, [search, statusFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginated = useMemo(() => {
-    const start = (safePage - 1) * rowsPerPage;
-    return filtered.slice(start, start + rowsPerPage);
-  }, [filtered, safePage, rowsPerPage]);
+  const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
+  const safePage = list.page;
+  const paginated = jobOrders;
 
   const availableSchedules = useMemo(() => {
-    const existingBookingIds = new Set(jobOrders.map((jo) => jo.bookingId));
+    // The server names the open bookings that already have a job order (spec bms/0042)
+    const existingBookingIds = new Set(list.openWithJobOrder ?? []);
     return schedules.filter((s) => s.status === 'Assigned' && !existingBookingIds.has(s.bookingId));
-  }, [schedules, jobOrders]);
+  }, [schedules, list.openWithJobOrder]);
 
   function getScheduleForJobOrder(jobOrder: JobOrder) {
     return schedules.find(schedule => schedule.bookingId === jobOrder.bookingId);
   }
 
   function getBookingForJobOrder(jobOrder: JobOrder) {
-    return bookings.find(booking => booking.bookingId === jobOrder.bookingId || booking.id === jobOrder.bookingId);
+    return (jobOrder as JobOrder & { booking?: Booking }).booking;
   }
 
   function getVehicleLabel(schedule?: ScheduleEntry) {
@@ -252,7 +257,8 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
     }
     const schedule = schedules.find((s) => s.id === selectedScheduleId);
     if (!schedule) return;
-    const booking = bookings.find((b) => b.bookingId === schedule.bookingId || b.id === schedule.bookingId);
+    // A schedule carries its whole booking (dispatch's formatSchedule spreads it)
+    const booking = schedule as unknown as Booking;
 
     setGenerating(true);
     try {
@@ -280,6 +286,11 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
 
   /** The job orders currently shown (search and status filter applied), as a PDF report. */
   async function exportPdf() {
+    const filtered = await allFiltered().catch(() => null);
+    if (!filtered) {
+      toast.error('Unable to export the job order report.');
+      return;
+    }
     if (!filtered.length) {
       toast.error('There are no job orders to export.');
       return;
@@ -403,9 +414,9 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
       />
 
       {showKpis && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <KPICard label="Total Job Orders" value={jobOrders.length} icon={ClipboardList} iconColor="#1a1f6e" variant="dashboard-compact" />
-        <KPICard label="Pending" value={jobOrders.filter(order => normalizeJobOrderStatus(order.status) === 'Pending').length} icon={Clock3} iconColor="#f59e0b" variant="dashboard-compact" />
-        <KPICard label="Distributed" value={jobOrders.filter(order => normalizeJobOrderStatus(order.status) === 'Distributed').length} icon={CheckCircle2} iconColor="#10b981" variant="dashboard-compact" />
+        <KPICard label="Total Job Orders" value={list.counts.total} icon={ClipboardList} iconColor="#1a1f6e" variant="dashboard-compact" />
+        <KPICard label="Pending" value={list.counts.pending} icon={Clock3} iconColor="#f59e0b" variant="dashboard-compact" />
+        <KPICard label="Distributed" value={list.counts.distributed} icon={CheckCircle2} iconColor="#10b981" variant="dashboard-compact" />
       </div>}
 
       {/* Controls */}
@@ -482,7 +493,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
         </div>
 
         {/* Pagination */}
-        <TablePagination page={safePage} totalPages={totalPages} totalItems={filtered.length} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
+        <TablePagination page={safePage} totalPages={totalPages} totalItems={list.total} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
 
       {/* Generate Dialog */}

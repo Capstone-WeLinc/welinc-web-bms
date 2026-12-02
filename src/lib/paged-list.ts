@@ -18,7 +18,7 @@ function useSettled<T>(value: T, ms: number) {
   return settled;
 }
 
-export function usePagedList<T, C>(
+export function usePagedList<T, C, E extends object = Record<never, never>>(
   path: string,
   filters: { search: string } & Record<string, string>,
   page: number,
@@ -27,7 +27,8 @@ export function usePagedList<T, C>(
   onError?: (error: unknown) => void,
 ) {
   const search = useSettled(filters.search, 250);
-  const [answer, setAnswer] = useState<PagedAnswer<T, C>>({ items: [], total: 0, page: 1, counts: emptyCounts });
+  // Any other fields the server answers with (E) are passed on as they come (spec bms/0042)
+  const [answer, setAnswer] = useState<PagedAnswer<T, C> & Partial<E>>({ items: [], total: 0, page: 1, counts: emptyCounts } as PagedAnswer<T, C> & Partial<E>);
   const requestId = useRef(0);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -37,7 +38,7 @@ export function usePagedList<T, C>(
   const refresh = useCallback(async () => {
     const id = ++requestId.current;
     try {
-      const { data } = await api.get<PagedAnswer<T, C>>(path, { params: JSON.parse(params) });
+      const { data } = await api.get<PagedAnswer<T, C> & Partial<E>>(path, { params: JSON.parse(params) });
       if (id === requestId.current) setAnswer(data);
     } catch (error) {
       if (id === requestId.current) onErrorRef.current?.(error);
