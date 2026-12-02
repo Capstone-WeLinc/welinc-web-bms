@@ -119,9 +119,33 @@ function formatFilterDate(dateValue: string) {
     : date.toLocaleDateString('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
 }
 
-async function loadSubmittedSalesFromApi(): Promise<DailySalesEntry[]> {
-  const res = await api.get<DailySalesEntry[]>('/daily-sales?submittedOnly=true');
+type MonthTotals = Omit<YearlyMonthlyRow, 'monthName' | 'monthNumber' | 'entries'>;
+type SalesYear = { months: Array<MonthTotals & { month: string }>; total: MonthTotals };
+
+/** Spec bms/0043: the dates a period covers; the server sends only the sales dated in it. */
+function periodRange(period: PeriodType, dateValue: string) {
+  const target = dateValue || getTodayStr();
+  if (period === 'Weekly') {
+    const { start, end } = getWeekBounds(target);
+    return { from: start, to: end };
+  }
+  if (period === 'Monthly') return { from: `${target.slice(0, 7)}-01`, to: `${target.slice(0, 7)}-31` };
+  return { from: target, to: target };
+}
+
+async function loadSalesRange(from: string, to: string): Promise<DailySalesEntry[]> {
+  const res = await api.get<DailySalesEntry[]>(`/daily-sales/range?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   if (!Array.isArray(res.data)) throw new Error('Invalid sales report response');
+  return res.data;
+}
+
+const EMPTY_TOTALS: MonthTotals = { inHouse: 0, subcontract: 0, cash: 0, bdo: 0, gcash: 0, xendit: 0, totalSales: 0 };
+
+/** Spec bms/0043: each month's totals, counted on the server. A year that isn't four digits has no sales. */
+async function loadSalesYear(year: string): Promise<SalesYear> {
+  if (!/^\d{4}$/.test(year)) return { months: [], total: EMPTY_TOTALS };
+  const res = await api.get<SalesYear>(`/daily-sales/year?year=${year}`);
+  if (!Array.isArray(res.data?.months)) throw new Error('Invalid sales report response');
   return res.data;
 }
 
@@ -132,6 +156,8 @@ export default function AdminSalesReport() {
   const [appliedDate, setAppliedDate] = useState<string>(getTodayStr);
 
   const [entries, setEntries] = useState<DailySalesEntry[]>([]);
+  const [yearTotals, setYearTotals] = useState<SalesYear>({ months: [], total: EMPTY_TOTALS });
+  const [monthEntries, setMonthEntries] = useState<DailySalesEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
@@ -161,17 +187,18 @@ export default function AdminSalesReport() {
     };
   }, [monthPickerOpen]);
 
+  // Spec bms/0043: the period's sales only (Yearly: each month's totals), not every sale ever recorded
+  const yearly = appliedPeriod === 'Yearly';
+  const range = yearly ? appliedDate.slice(0, 4) : Object.values(periodRange(appliedPeriod, appliedDate)).join('..');
   useEffect(() => {
     let mounted = true;
     setLoading(true);
     setLoadError(false);
 
-    loadSubmittedSalesFromApi()
-      .then((data) => {
-        if (mounted) {
-          setEntries(data);
-        }
-      })
+    (yearly
+      ? loadSalesYear(range).then((data) => { if (mounted) { setYearTotals(data); setEntries([]); } })
+      : loadSalesRange(...(range.split('..') as [string, string]))
+        .then((data) => { if (mounted) setEntries(data); }))
       .catch(() => {
         if (mounted) {
           setLoadError(true);
@@ -185,7 +212,7 @@ export default function AdminSalesReport() {
     return () => {
       mounted = false;
     };
-  }, [refreshToken]);
+  }, [refreshToken, yearly, range]);
 
   // Auto-apply when clicking Daily, Weekly, Monthly, Yearly
   const handlePeriodChange = (p: PeriodType) => {
@@ -257,6 +284,10 @@ export default function AdminSalesReport() {
 
   // Compute 7 summary stat cards based on filtered entries
   const summaryStats: SalesSummaryStats = useMemo(() => {
+    if (appliedPeriod === 'Yearly') {
+      const { subcontract, ...total } = yearTotals.total;
+      return { ...total, subcontracted: subcontract };
+    }
     let inHouse = 0;
     let subcontracted = 0;
     let cash = 0;
@@ -285,7 +316,7 @@ export default function AdminSalesReport() {
       xendit,
       totalSales,
     };
-  }, [filteredEntries]);
+  }, [filteredEntries, appliedPeriod, yearTotals]);
 
   const periodSummaryRows = useMemo<PeriodSummaryRow[]>(() => {
     if (appliedPeriod !== 'Weekly' && appliedPeriod !== 'Monthly') return [];
@@ -334,52 +365,31 @@ export default function AdminSalesReport() {
   }, [appliedPeriod, filteredEntries]);
 
   // Monthly aggregated rows for Yearly Report
+  // Spec bms/0043: each month's totals come from the server; a month's invoices load when its details open
   const yearlyMonthlyRows: YearlyMonthlyRow[] = useMemo(() => {
     if (appliedPeriod !== 'Yearly') return [];
-    const yearStr = appliedDate.slice(0, 4);
 
     return MONTH_NAMES.map((name, index) => {
       const monthNum = String(index + 1).padStart(2, '0');
-      const monthKey = `${yearStr}-${monthNum}`;
-
-      const monthEntries = entries.filter((e) => {
-        const entryDate = e.date ? e.date.slice(0, 7) : '';
-        return entryDate === monthKey;
-      });
-
-      let inHouse = 0;
-      let subcontract = 0;
-      let cash = 0;
-      let bdo = 0;
-      let gcash = 0;
-      let xendit = 0;
-      let totalSales = 0;
-
-      monthEntries.forEach((e) => {
-        if (e.type?.toLowerCase() === 'inhouse') inHouse += 1;
-        if (e.type?.toLowerCase() === 'subcon') subcontract += 1;
-
-        cash += toNumber(e.cashPayment);
-        bdo += toNumber(e.bdoPayment);
-        gcash += toNumber(e.gcashPayment);
-        xendit += toNumber(e.xenditPayment);
-        totalSales += toNumber(e.amount || e.totalDailySales);
-      });
-
-      return {
-        monthName: name,
-        monthNumber: monthNum,
-        inHouse,
-        subcontract,
-        cash,
-        bdo,
-        gcash,
-        xendit,
-        totalSales,
-        entries: monthEntries,
-      };
+      const totals = yearTotals.months.find((month) => month.month === monthNum) ?? EMPTY_TOTALS;
+      const { inHouse, subcontract, cash, bdo, gcash, xendit, totalSales } = totals;
+      return { monthName: name, monthNumber: monthNum, inHouse, subcontract, cash, bdo, gcash, xendit, totalSales, entries: [] };
     });
-  }, [entries, appliedPeriod, appliedDate]);
+  }, [yearTotals, appliedPeriod]);
+
+  const [monthLoading, setMonthLoading] = useState(false);
+  const viewMonthKey = viewMonth ? `${appliedDate.slice(0, 4)}-${viewMonth.monthNumber}` : '';
+  useEffect(() => {
+    if (!viewMonthKey) return;
+    let mounted = true;
+    setMonthEntries([]);
+    setMonthLoading(true);
+    loadSalesRange(`${viewMonthKey}-01`, `${viewMonthKey}-31`)
+      .then((data) => { if (mounted) setMonthEntries(data); })
+      .catch(() => { if (mounted) toast.error('Failed to load this month\'s invoices'); })
+      .finally(() => { if (mounted) setMonthLoading(false); });
+    return () => { mounted = false; };
+  }, [viewMonthKey]);
 
   // Formatted Period Title for Summary Header
   const summaryTitle = useMemo(() => {
@@ -913,11 +923,13 @@ export default function AdminSalesReport() {
                       Recorded invoices in {viewMonth.monthName}
                     </h3>
                   </div>
-                  {viewMonth.entries.length === 0 ? (
+                  {monthLoading ? (
+                    <p className="py-5 text-center text-sm text-slate-500">Loading invoices...</p>
+                  ) : monthEntries.length === 0 ? (
                     <p className="py-5 text-center text-sm text-slate-500">No invoices recorded this month.</p>
                   ) : (
                     <div className="max-h-60 space-y-2 overflow-y-auto">
-                      {viewMonth.entries.map((item) => {
+                      {monthEntries.map((item) => {
                         return (
                           <div key={item.id} className="flex items-end justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
                             <div className="min-w-0">

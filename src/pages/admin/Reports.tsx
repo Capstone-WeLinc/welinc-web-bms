@@ -112,17 +112,6 @@ interface Driver {
 
 const REPORT_SERVICES = ['Corporate Delivery', 'Lipat Bahay', 'Office Pull out', 'Unit to Unit Transfer'] as const;
 
-interface SavedReport {
-  id: number;
-  reportType: string;
-  periodKey: string;
-  garage: string | null;
-  generatedAt: string;
-  kpis: Record<string, unknown>;
-  series: Record<string, unknown>;
-  rawMetrics: Record<string, unknown>;
-}
-
 /** Bookings have no end time; the daily "jobs running by hour" chart assumes each job takes this long. */
 const DAILY_JOB_HOURS = 4;
 
@@ -256,9 +245,6 @@ export default function Reports() {
   const aiRequestId = useRef(0);
   const [savingReport, setSavingReport] = useState(false);
 
-  const [, setSavedReports] = useState<SavedReport[]>([]);
-  const [, setSavedReportsLoading] = useState(false);
-
   const reportRef = useRef<HTMLDivElement>(null);
   const dataLoadInFlight = useRef(false);
   const autoSavedReportKeys = useRef(new Set<string>());
@@ -271,7 +257,6 @@ export default function Reports() {
 
   useEffect(() => {
     void loadData();
-    void loadSavedReports();
     const refresh = () => { void loadData(); setRefreshTick((tick) => tick + 1); };
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') refresh();
@@ -361,18 +346,6 @@ export default function Reports() {
     void request.finally(() => { if (current()) setFirstReportLoaded(true); });
   }, [activeSection, selectedService, selectedVehicleId, dateFrom, dateTo, refreshTick]);
 
-  async function loadSavedReports() {
-    setSavedReportsLoading(true);
-    try {
-      const res = await api.get<SavedReport[]>('/reports/saved');
-      setSavedReports(res.data ?? []);
-    } catch {
-      toast.error('Failed to load saved reports');
-    } finally {
-      setSavedReportsLoading(false);
-    }
-  }
-
   async function saveCurrentReport() {
     if (!reportSnapshot) {
       toast.error('The report is still loading. Try again in a moment.');
@@ -382,7 +355,6 @@ export default function Reports() {
     try {
       await api.post('/reports/save', { reportType, garage: garage === 'All' ? null : garage, ...reportSnapshot });
       toast.success('Report saved to database');
-      await loadSavedReports();
     } catch {
       toast.error('Failed to save report');
     } finally {
@@ -694,7 +666,6 @@ export default function Reports() {
         ...reportSnapshot,
         rawMetrics: { ...reportSnapshot.rawMetrics, automaticallySaved: true },
       });
-      await loadSavedReports();
     } catch {
       autoSavedReportKeys.current.delete(key);
       toast.error('Automatic MySQL report save failed');

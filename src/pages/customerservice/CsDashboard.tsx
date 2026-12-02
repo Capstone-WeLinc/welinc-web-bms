@@ -62,7 +62,8 @@ export default function CsDashboard() {
         api.get<BookingFigures>('/booking/dashboard'),
         api.get<Submission[]>('/approvals/mine'),
         api.get<PostServiceFigures>('/post-service/dashboard'),
-        api.get<SalesEntry[]>('/daily-sales?completedOnly=true'),
+        // Spec bms/0043: only today's sales are counted here, so only today's are loaded
+        api.get<SalesEntry[]>(`/daily-sales/range?from=${date}&to=${date}&completedOnly=true`),
         api.get<{ totalSales?: string }>(`/daily-sales/summary?date=${date}&completedOnly=true`),
       ]);
       setData({
