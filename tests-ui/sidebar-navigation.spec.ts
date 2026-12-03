@@ -55,10 +55,12 @@ test('mobile viewport keeps the sidebar rail available without a menu sheet', as
 
   const sidebar = page.locator('[data-sidebar]');
   const spacer = page.locator('[data-sidebar-spacer]');
+  const savedDesktopPreference = await page.evaluate(() => localStorage.getItem('welinc_sidebar'));
   await expect(sidebar).toBeVisible();
   await expect(sidebar).toHaveCSS('width', '64px');
   await expect(spacer).toHaveCSS('width', '64px');
   await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'BMS navigation' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Expand sidebar' }).click();
   await expect(sidebar).toHaveCSS('width', '240px');
@@ -70,4 +72,5 @@ test('mobile viewport keeps the sidebar rail available without a menu sheet', as
 
   await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/dashboard$/);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('welinc_sidebar'))).toBe(savedDesktopPreference);
 });
