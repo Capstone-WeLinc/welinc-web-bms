@@ -108,7 +108,7 @@ export function getNavItems(role: UserRole): NavEntry[] {
       return [
         { label: 'Dashboard', path: '/operations/dashboard', icon: LayoutDashboard, subtitle: 'Overview' },
         { label: 'Scheduling', path: '/operations/scheduling', icon: CalendarCheck, subtitle: 'Assign trucks & teams' },
-        { label: 'Job Order', path: '/operations/job-order', icon: ClipboardList, subtitle: 'Generate & distribute' },
+        { label: 'Job Order', path: '/operations/job-order', icon: ClipboardList, subtitle: 'View job orders' },
         { label: 'Vehicle & Team Availability', path: '/operations/vehicle-availability', icon: UserCheck, subtitle: 'View availability' },
       ];
     case 'Customer Service':
