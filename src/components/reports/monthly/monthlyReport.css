@@ -92,3 +92,6 @@
 
 .mr-table-card { overflow: hidden; }
 .mr-table-head { padding: 20px 22px 16px; }
+
+/* Spec bms/0046: on a phone the CS dashboard card lists one status a line, so none is cut off. */
+@media (max-width: 640px) { .cs-status .mr-donut-legend--two-col { grid-template-columns: minmax(0, 1fr); } }

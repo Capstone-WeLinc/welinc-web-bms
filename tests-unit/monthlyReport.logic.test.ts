@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   isInProgress, monthlyWindow, monthTickInterval, segments, serviceSlices, statusLabel, topServices, trendAriaLabel, trendRows, PAYMENT_COLORS, STATUS_COLORS,
 } from '../src/components/reports/monthly/monthlyReport.logic.ts';
+import { statusDistribution } from '../src/lib/booking.ts';
+import { weekBookingAxis, weekBookingPoints } from '../src/pages/customerservice/bookingsThisWeek.ts';
 
 const months = [
   { label: 'Sep', year: 2026, month: 8, revenue: 0, trips: 0 },
@@ -113,4 +115,35 @@ test('monthly window is exactly N calendar months ending this Manila month, with
   assert.deepEqual(monthlyWindow(24, '2026-11-10'), { start: '2024-12-01', end: '2026-11-30' });
   assert.deepEqual(monthlyWindow(12, '2026-01-31'), { start: '2025-02-01', end: '2026-01-31' });
   assert.deepEqual(monthlyWindow(12, '2028-02-03'), { start: '2027-03-01', end: '2028-02-29' }); // leap year
+});
+
+// covers: spec bms/0046 (the Monthly report and the CS dashboard count statuses the same way)
+test('status counts are grouped as shown, in the report order, with unknown ones last', () => {
+  const rows = statusDistribution([
+    { status: 'Completed', count: 5 }, { status: 'Confirmed', count: 2 }, { status: 'Assigned', count: 1 },
+    { status: 'Discrepancy', count: 3 }, { status: 'Zzz', count: 4 },
+  ]);
+  assert.deepEqual(rows, [
+    { name: 'For Plotting', value: 3 }, { name: 'For Verification', value: 0 }, { name: 'Assigned', value: 3 },
+    { name: 'Rescheduled', value: 0 }, { name: 'Completed', value: 5 }, { name: 'Cancelled', value: 0 }, { name: 'Zzz', value: 4 },
+  ]);
+});
+
+test('the weekly bookings graph includes every Monday-to-Sunday date and fills missing dates with zero', () => {
+  assert.deepEqual(weekBookingPoints({
+    from: '2026-11-30', to: '2026-12-06', counts: [
+      { date: '2026-11-30', count: 2 }, { date: '2026-12-02', count: 9 }, { date: '2026-12-06', count: 6 },
+    ],
+  }), [
+    { date: '2026-11-30', day: 'MON', count: 2 }, { date: '2026-12-01', day: 'TUE', count: 0 },
+    { date: '2026-12-02', day: 'WED', count: 9 }, { date: '2026-12-03', day: 'THU', count: 0 },
+    { date: '2026-12-04', day: 'FRI', count: 0 }, { date: '2026-12-05', day: 'SAT', count: 0 },
+    { date: '2026-12-06', day: 'SUN', count: 6 },
+  ]);
+  assert.deepEqual(weekBookingPoints({ from: '', to: '', counts: [] }).map(point => point.count), [0, 0, 0, 0, 0, 0, 0]);
+});
+
+test('weekly graph axis uses readable whole-number intervals', () => {
+  assert.deepEqual(weekBookingAxis(9), { max: 10, ticks: [2, 4, 6, 8, 10] });
+  assert.deepEqual(weekBookingAxis(23), { max: 25, ticks: [5, 10, 15, 20, 25] });
 });

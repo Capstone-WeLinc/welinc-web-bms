@@ -66,3 +66,15 @@ export function downpaymentError(booking: Pick<Booking, 'downpayment' | 'amount'
 export function remainingBalance(total: string | number | null | undefined, downpayment: string | number | null | undefined, paid: string | number | null | undefined = 0) {
   return Math.max(0, pesoCents(total) - pesoCents(downpayment) - pesoCents(paid)) / 100;
 }
+
+/** Booking counts by shown status, in the report's order, from the stored statuses (Reports and the CS dashboard). */
+export function statusDistribution(counts: { status: string; count: number }[]) {
+  const labels = ['For Plotting', 'For Verification', 'Assigned', 'Rescheduled', 'Completed', 'Cancelled'];
+  const map = new Map(labels.map((label) => [label, 0]));
+  counts.forEach(({ status, count }) => {
+    const name = normalizeBookingStatus(status) || 'Unknown';
+    map.set(name, (map.get(name) ?? 0) + count);
+  });
+  const ordered = [...labels, ...Array.from(map.keys()).filter((name) => !labels.includes(name)).sort((a, b) => a.localeCompare(b))];
+  return ordered.map((name) => ({ name, value: map.get(name) || 0 }));
+}

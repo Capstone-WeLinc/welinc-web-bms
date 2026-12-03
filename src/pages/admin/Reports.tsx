@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { api } from '../../lib/api';
-import { normalizeBookingStatus } from '../../lib/booking';
+import { normalizeBookingStatus, statusDistribution } from '../../lib/booking';
 import StatusBadge from '../../components/shared/StatusBadge';
 import TablePagination from '../../components/ui/TablePagination';
 import { exportReportExcel, exportReportPdf, type ReportDocument } from '../../lib/documents/reportExport';
@@ -570,19 +570,7 @@ export default function Reports() {
       .map(([name, value]) => ({ name, value })).filter((entry) => entry.value !== 0);
   }, [monthly]);
 
-  const monthlyStatusDistribution = useMemo(() => {
-    const labels = ['For Plotting', 'For Verification', 'Assigned', 'Rescheduled', 'Completed', 'Cancelled'];
-    const map = new Map(labels.map((label) => [label, 0]));
-    (monthly?.statuses ?? []).forEach(({ status, count }) => {
-      const name = normalizeBookingStatus(status) || 'Unknown';
-      map.set(name, (map.get(name) ?? 0) + count);
-    });
-    const orderedLabels = [
-      ...labels,
-      ...Array.from(map.keys()).filter((name) => !labels.includes(name)).sort((a, b) => a.localeCompare(b)),
-    ];
-    return orderedLabels.map((name) => ({ name, value: map.get(name) || 0 }));
-  }, [monthly]);
+  const monthlyStatusDistribution = useMemo(() => statusDistribution(monthly?.statuses ?? []), [monthly]);
 
   /**
    * What the open tab shows (spec bms/0036), for "Save report" and the automatic save, which

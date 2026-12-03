@@ -174,12 +174,13 @@ function TrendCard({ months, today, salesUnavailable }: { months: MonthPoint[]; 
   );
 }
 
-function BookingStatusCard({ distribution }: { distribution: { name: string; value: number }[] }) {
+export function BookingStatusCard({ distribution, subtitle }: { distribution: { name: string; value: number }[]; subtitle?: string }) {
   const parts = segments(distribution, STATUS_COLORS);
   const total = parts.reduce((sum, part) => sum + part.value, 0);
   return (
     <section className="opr-card opr-chart-card" aria-labelledby="mr-status-title" data-testid="booking-status-card">
       <h3 id="mr-status-title" className="opr-card-title">Booking status</h3>
+      {subtitle && <p className="opr-card-subtitle">{subtitle}</p>}
       {total === 0 ? (
         <div className="opr-empty"><p className="opr-empty-title">No bookings in this range</p><p className="opr-empty-text">Booking status counts will show here.</p></div>
       ) : (
