@@ -1,14 +1,12 @@
 import type { ApiCrew, ApiVehicle, ApiSchedule, ApiJobOrder } from '../../lib/api-shapes';
-import { apiProblem } from '../../lib/api-shapes';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import ModalHeader from '../../components/ui/ModalHeader';
 import TotalRow from '../../components/shared/TotalRow';
 import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Search,
-  Plus,
   Eye,
   Download,
   ClipboardList,
@@ -22,7 +20,7 @@ import { useApp } from '../../contexts/AppContext';
 import { buildJobOrderPdf, deduplicateAddress, formatJobOrderDate, formatJobOrderTime, loadJobOrderLogo } from '../../lib/documents/jobOrderDocument';
 import { api } from '../../lib/api';
 import { formatPhoneLocal } from '../../lib/phone';
-import { createJobOrder, withPostService } from '../../lib/job-order';
+import { withPostService } from '../../lib/job-order';
 import { usePagedList } from '../../lib/paged-list';
 import type { JobOrder, ScheduleEntry, Booking } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
@@ -30,8 +28,6 @@ import KPICard from '../../components/shared/KpiCard';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
 } from '../../components/ui/Dialog';
 
 
@@ -85,14 +81,11 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Distributed'>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
-  const [showGenerateDialog, setShowGenerateDialog] = useState(false);
-  const [selectedScheduleId, setSelectedScheduleId] = useState('');
-  const [generating, setGenerating] = useState(false);
   const [viewJobOrder, setViewJobOrder] = useState<JobOrder | null>(null);
 
   // Spec bms/0042: one page at a time from the server, with the search, status filter and the three counts.
   // Each row carries its booking; its amount and payment status come from its own post-service record.
-  const list = usePagedList<ApiJobOrder & { booking?: Booking }, { total: number; pending: number; distributed: number }, { openWithJobOrder: string[] }>(
+  const list = usePagedList<ApiJobOrder & { booking?: Booking }, { total: number; pending: number; distributed: number }>(
     '/job-order/page', { status: statusFilter, search }, currentPage, rowsPerPage, { total: 0, pending: 0, distributed: 0 },
     () => toast.error('Failed to load job orders'),
   );
@@ -135,10 +128,6 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
     return () => { mounted = false; };
   }, []);
 
-  const refresh = async () => {
-    await list.refresh();
-  };
-
   /** Every job order the search and status filter match, with its booking and payment (the PDF report). */
   async function allFiltered() {
     const { data } = await api.get<{ items: (ApiJobOrder & { booking?: Booking })[] }>('/job-order/page', { params: { status: statusFilter, search, page: 1, pageSize: 'all' } });
@@ -152,12 +141,6 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const paginated = jobOrders;
-
-  const availableSchedules = useMemo(() => {
-    // The server names the open bookings that already have a job order (spec bms/0042)
-    const existingBookingIds = new Set(list.openWithJobOrder ?? []);
-    return schedules.filter((s) => s.status === 'Assigned' && !existingBookingIds.has(s.bookingId));
-  }, [schedules, list.openWithJobOrder]);
 
   function getScheduleForJobOrder(jobOrder: JobOrder) {
     return schedules.find(schedule => schedule.bookingId === jobOrder.bookingId);
@@ -248,40 +231,6 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
       paymentStatus: jobOrder.paymentStatus || booking?.paymentStatus || jobOrderData.paymentStatus || 'Pending',
       status: normalizeJobOrderStatus(String(jobOrder.status || '')),
     };
-  }
-
-  async function handleGenerate() {
-    if (!selectedScheduleId) {
-      toast.error('Please select a scheduled booking');
-      return;
-    }
-    const schedule = schedules.find((s) => s.id === selectedScheduleId);
-    if (!schedule) return;
-    // A schedule carries its whole booking (dispatch's formatSchedule spreads it)
-    const booking = schedule as unknown as Booking;
-
-    setGenerating(true);
-    try {
-      await createJobOrder({
-        bookingId: schedule.bookingId,
-        bookingNo: schedule.bookingNo ?? booking?.bookingNo,
-        client: schedule.client,
-        serviceDate: schedule.date,
-        truck: vehicles.find(vehicle => vehicle.id === schedule.vehicleId)?.plateNumber || schedule.vehicleId || '-',
-        team: schedule.team || '1',
-        totalAmount: booking?.amount ? String(toNumber(booking.amount)) : undefined,
-        paymentStatus: (booking?.paymentStatus as 'Paid' | 'Pending' | 'Partial') || 'Pending',
-        status: 'Pending',
-      });
-      toast.success('Job order generated successfully');
-      setShowGenerateDialog(false);
-      setSelectedScheduleId('');
-      await refresh();
-    } catch (err: unknown) {
-      toast.error(apiProblem(err).message || 'Failed to generate job order');
-    } finally {
-      setGenerating(false);
-    }
   }
 
   /** The job orders currently shown (search and status filter applied), as a PDF report. */
@@ -399,18 +348,8 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
       <PageHeader
         icon={ClipboardList}
         title="JOB ORDER"
-        subtitle={<>Generate, distribute, and manage job <span className="font-medium text-[#d4a72c]">orders for scheduled bookings</span>.</>}
+        subtitle={<>Manage job <span className="font-medium text-[#d4a72c]">orders for scheduled bookings</span>.</>}
         subtitleClassName="mt-1 text-sm text-slate-500"
-        action={<div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowGenerateDialog(true)}
-            className="inline-flex items-center justify-center rounded-xl bg-[#1a1f6e] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#141a6b]"
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            DISTRIBUTE JOB ORDER
-          </button>
-        </div>}
       />
 
       {showKpis && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -495,46 +434,6 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
         {/* Pagination */}
         <TablePagination page={safePage} totalPages={totalPages} totalItems={list.total} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
-
-      {/* Generate Dialog */}
-      <Dialog open={showGenerateDialog} onOpenChange={setShowGenerateDialog}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-semibold text-slate-900 dark:text-white">Distribute Job Order</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 mt-2">
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Select an assigned scheduled booking to distribute a job order.
-            </p>
-            <div className="max-h-64 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
-              {availableSchedules.length === 0 ? (
-                <p className="p-4 text-sm text-slate-500 text-center">No assigned bookings available.</p>
-              ) : (
-                availableSchedules.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setSelectedScheduleId(s.id)}
-                    className={`w-full text-left p-3 transition-colors ${
-                      selectedScheduleId === s.id ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
-                    }`}
-                  >
-                    <p className="font-semibold text-slate-900 dark:text-white text-sm">{s.bookingNo ?? '-'}</p>
-                    <p className="text-xs text-slate-500">{s.client} • {s.date}</p>
-                  </button>
-                ))
-              )}
-            </div>
-            <button
-              onClick={handleGenerate}
-              disabled={generating || !selectedScheduleId}
-              className="w-full rounded-xl bg-[#030848] hover:bg-[#151b4f] text-white font-semibold py-2.5 disabled:opacity-60"
-            >
-              {generating ? 'Generating...' : 'Generate Job Order'}
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* View Dialog */}
       <Dialog open={!!viewJobOrder} onOpenChange={() => setViewJobOrder(null)}>
