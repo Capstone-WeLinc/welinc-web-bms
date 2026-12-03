@@ -136,6 +136,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const [narrowSidebarExpanded, setNarrowSidebarExpanded] = useState(false);
 
   const navEntries = useMemo(() => getNavItems(user?.role ?? null), [user?.role]);
+  const brandingRole = user?.role === 'Administrator' ? 'Admin' : user?.role ?? '';
   const isSidebarCollapsed = isNarrowViewport ? !narrowSidebarExpanded : sidebarCollapsed;
 
   useEffect(() => {
@@ -238,16 +239,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             className={`flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 ${isSidebarCollapsed ? 'justify-center px-0' : ''}`}
           >
             <span
-              role="img"
-              aria-label="WeLinc Logistics"
+              aria-hidden="true"
               className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e8b800] text-sm font-bold text-[#0f1445]"
             >
               W
             </span>
             {!isSidebarCollapsed && (
               <div className="flex min-w-0 flex-1 flex-col">
-                <p className="truncate text-base font-bold leading-[1.4] text-white">WeLinc Logistics</p>
-                <p className="truncate text-xs font-normal leading-[1.4] text-white/[0.72]">Booking Management (BMS)</p>
+                <p className="truncate text-base font-bold leading-[1.4] text-white">BMS</p>
+                <p className="truncate text-xs font-normal leading-[1.4] text-white/[0.72]">{brandingRole}</p>
               </div>
             )}
           </div>
