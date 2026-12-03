@@ -292,18 +292,27 @@ export default function VehicleAvailability() {
 
   // Statuses change when a driver or helper files leave or an emergency (specs bms/0003, 0005), so refresh quietly.
   useEffect(() => {
-    const refresh = () => {
+    const refreshVehicles = () => {
+      if (document.visibilityState !== 'visible' || activeTab !== 'vehicles') return;
+      if (vehiclePageUrl.current) void loadVehicles(vehiclePageUrl.current, true);
+    };
+    const refreshCrew = () => {
       if (document.visibilityState !== 'visible') return;
       api.get<ApiCrew[]>(`/bms/config/drivers?date=${encodeURIComponent(selectedDate)}`).then((response) => setDrivers(response.data.map(normalizeDriver))).catch((error) => console.error('Failed to refresh drivers', error));
       api.get<Helper[]>(`/bms/config/helpers?date=${encodeURIComponent(selectedDate)}`).then((response) => setHelpers((response.data ?? []).map(normalizeHelper))).catch((error) => console.error('Failed to refresh helpers', error));
-      // The page of trucks on screen, as it is now
-      if (vehiclePageUrl.current) void loadVehicles(vehiclePageUrl.current, true);
     };
-    const timer = window.setInterval(refresh, 60000);
+    const refresh = () => { refreshVehicles(); refreshCrew(); };
+    const vehicleTimer = window.setInterval(refreshVehicles, 5000);
+    const crewTimer = window.setInterval(refreshCrew, 60000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
-  }, [loadVehicles, selectedDate]);
+    return () => {
+      window.clearInterval(vehicleTimer);
+      window.clearInterval(crewTimer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [activeTab, loadVehicles, selectedDate]);
 
   const activeFilters = activeTab === 'vehicles' ? VEHICLE_FILTERS : activeTab === 'helpers' ? HELPER_FILTERS : DRIVER_FILTERS;
   const searchPlaceholder = activeTab === 'vehicles'
