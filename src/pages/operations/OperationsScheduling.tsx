@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/Dropdown';
+import { useCrewLeaveConflicts } from '../../hooks/useCrewLeaveConflicts';
 
 const GARAGES = ['Manila Hub', 'QC Depot', 'Cavite Branch', 'Laguna Branch'];
 const DELIVERY_TYPES: Array<'Inhouse' | 'Subcon'> = ['Inhouse', 'Subcon'];
@@ -68,10 +69,12 @@ export default function OperationsScheduling() {
   const assignableHelpers = helpers.filter((helper) => helper.status === 'Available' || selectedHelpers.includes(helper.id));
   // Crew leave (spec bms/0003): who is away on the trip's date, and which trips still have someone on leave.
   const [crewLeave, setCrewLeave] = useState<Array<{ crewId: string; crewName: string; startDate: string; endDate: string; kind: string }>>([]);
-  const [crewConflicts, setCrewConflicts] = useState<Array<{ bookingUuid: string; crewName: string; kind: string }>>([]);
+  const { crewConflicts, refreshCrewConflicts } = useCrewLeaveConflicts();
   const assignDate = String(assignTarget?.date ?? '').slice(0, 10);
   const leaveOn = (crewId: string) => crewLeave.find((item) => item.crewId === crewId && assignDate >= item.startDate && assignDate <= item.endDate);
   const leaveNote = (crewId: string) => { const away = leaveOn(crewId); return away ? ` — on ${away.kind === 'EMERGENCY' ? 'emergency leave' : 'leave'} until ${away.endDate}` : ''; };
+  const conflictsForSchedule = (schedule: ScheduleEntry | null) =>
+    schedule ? crewConflicts.filter((item) => item.bookingUuid === schedule.id) : [];
 
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
@@ -100,14 +103,14 @@ export default function OperationsScheduling() {
       .finally(() => {
         if (mounted) setLoading(false);
       });
-    // Leave data only adds warnings; the page still works if it can't load.
-    Promise.all([api.get('/crew-leave/active'), api.get('/crew-leave/conflicts')])
-      .then(([active, conflicts]) => {
+    api.get('/crew-leave/active')
+      .then(({ data }) => {
         if (!mounted) return;
-        setCrewLeave(Array.isArray(active.data) ? active.data : []);
-        setCrewConflicts(Array.isArray(conflicts.data) ? conflicts.data : []);
+        setCrewLeave(Array.isArray(data) ? data : []);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (mounted) toast.error('Failed to load crew leave information');
+      });
     return () => { mounted = false; };
   }, []);
 
@@ -166,6 +169,7 @@ export default function OperationsScheduling() {
       // Refresh
       const { data } = await api.get<ScheduleEntry[]>('/scheduling');
       setSchedules(data ?? []);
+      await refreshCrewConflicts();
     } catch (err: unknown) {
       toast.error(apiProblem(err).message || 'Failed to assign booking');
     } finally {
@@ -202,6 +206,18 @@ export default function OperationsScheduling() {
           </p>
         </div>
       </div>
+
+      {crewConflicts.length > 0 && (
+        <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
+          <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-100 text-sm font-bold text-red-700">!</span>
+          <div>
+            <p className="font-semibold">
+              {new Set(crewConflicts.map((item) => item.bookingUuid)).size} trip(s) need reassignment because assigned crew are on approved leave or emergency leave.
+            </p>
+            <p className="mt-1 text-sm">Update the team for each flagged booking. The warning clears after reassignment.</p>
+          </div>
+        </div>
+      )}
 
       {/* Controls */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-5">
@@ -283,10 +299,10 @@ export default function OperationsScheduling() {
                         </td>
                         <td className="px-3 py-2">
                           <StatusBadge status={s.status} />
-                          {crewConflicts.some((item) => item.bookingUuid === s.id) && (
-                            <span title={crewConflicts.filter((item) => item.bookingUuid === s.id).map((item) => `${item.crewName} is on ${item.kind === 'EMERGENCY' ? 'emergency leave' : 'leave'}`).join('\n')}
+                          {conflictsForSchedule(s).length > 0 && (
+                            <span title={conflictsForSchedule(s).map((item) => `${item.crewName} (${item.crewType === 'HELPER' ? 'Helper' : 'Driver'}) is on ${item.kind === 'EMERGENCY' ? 'emergency leave' : 'approved leave'}`).join('\n')}
                               className="mt-1 block w-fit whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
-                              Crew unavailable – reassign
+                              Reassignment required
                             </span>
                           )}
                         </td>
@@ -372,15 +388,22 @@ export default function OperationsScheduling() {
                     <>
                       <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{day}</span>
                       <div className="mt-1 space-y-1">
-                        {daySchedules.slice(0, 3).map((s) => (
-                          <div
+                        {daySchedules.slice(0, 3).map((s) => {
+                          const conflicts = conflictsForSchedule(s);
+                          return <div
                             key={s.id}
-                            className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 truncate cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-600"
+                            title={conflicts.map((item) => `${item.crewName} (${item.crewType === 'HELPER' ? 'Helper' : 'Driver'}) requires reassignment`).join('\n')}
+                            className={`flex items-center gap-1 truncate rounded px-1.5 py-0.5 text-[10px] cursor-pointer ${
+                              conflicts.length
+                                ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600'
+                            }`}
                             onClick={() => setViewTarget(s)}
                           >
-                            {s.client}
-                          </div>
-                        ))}
+                            {conflicts.length > 0 && <span aria-hidden="true" className="font-bold">!</span>}
+                            <span className="truncate">{s.client}</span>
+                          </div>;
+                        })}
                         {daySchedules.length > 3 && (
                           <div className="text-[10px] text-slate-500">+{daySchedules.length - 3} more</div>
                         )}
@@ -531,6 +554,21 @@ export default function OperationsScheduling() {
         garage={vehicles.find(v => v.id === viewTarget?.vehicleId)?.garage}
         driver={drivers.find(d => d.id === viewTarget?.driverId)?.fullName}
         helpers={viewTarget?.helperIds?.map(id => helpers.find(helper => helper.id === id)?.fullName).filter(Boolean).join(', ')}
+        warning={conflictsForSchedule(viewTarget).length > 0 ? <>
+          <p className="font-semibold">Reassignment required</p>
+          <ul className="mt-1 list-inside list-disc">
+            {conflictsForSchedule(viewTarget).map((item) => (
+              <li key={`${item.requestId}-${item.crewId}`}>
+                {item.crewName} ({item.crewType === 'HELPER' ? 'Helper' : 'Driver'}) has {item.kind === 'EMERGENCY' ? 'emergency leave' : 'approved leave'} on {item.serviceDate}.
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2">Reassign the crew before distributing the Job Order.</p>
+        </> : undefined}
+        onReassign={viewTarget && conflictsForSchedule(viewTarget).length > 0 ? () => {
+          openAssign(viewTarget);
+          setViewTarget(null);
+        } : undefined}
       />
     </div>
   );

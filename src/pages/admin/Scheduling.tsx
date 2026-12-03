@@ -5,13 +5,14 @@ import ModalHeader from '../../components/ui/ModalHeader';
 import ScheduleDetailsDialog from '../../components/shared/ScheduleDetailsDialog';
 import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { UserCheck, Truck, CalendarCheck, CalendarDays, Search, ClipboardList, Eye, Pencil, Clock3, Warehouse, PackageCheck, TruckIcon, ContactRound, UsersRound, TriangleAlert, MoreVertical, Check, Plus, X, Info } from 'lucide-react';
 import { api } from '../../lib/api';
 import { normalizeBookingStatus } from '../../lib/booking';
 import type { Booking, ScheduleEntry, Vehicle, Driver, Helper } from '../../lib/types';
+import { useCrewLeaveConflicts } from '../../hooks/useCrewLeaveConflicts';
 import KPICard from '../../components/shared/KpiCard';
 import { Dialog, DialogContent } from '../../components/ui/Dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select';
@@ -136,6 +137,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const [search, setSearch] = useState('');
   const [assignTarget, setAssignTarget] = useState<ScheduleEntry | null>(null);
   const [viewTarget, setViewTarget] = useState<ScheduleEntry | null>(null);
+  const { crewConflicts, refreshCrewConflicts } = useCrewLeaveConflicts();
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [statusFilter, setStatusFilter] = useState<ScheduleStatusFilter>('All');
   const [currentPage, setCurrentPage] = useState(1);
@@ -163,6 +165,32 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const [resourceTiming, setResourceTiming] = useState<ResourceTiming | null>(null);
   const [timingCheckFailed, setTimingCheckFailed] = useState(false);
   const [travelConfirmed, setTravelConfirmed] = useState(false);
+  const crewRequest = useRef(0);
+  const conflictsForSchedule = (schedule: ScheduleEntry | null | undefined) =>
+    schedule ? crewConflicts.filter(conflict => conflict.bookingUuid === schedule.id) : [];
+  const conflictMessagesForSchedule = (schedule: ScheduleEntry) =>
+    conflictsForSchedule(schedule).map(conflict =>
+      `${conflict.crewName} (${conflict.crewType === 'HELPER' ? 'Helper' : 'Driver'}) · ${conflict.kind === 'EMERGENCY' ? 'Emergency leave' : 'Approved leave'} · ${conflict.serviceDate}`,
+    );
+  const refreshCrew = useCallback(async (date?: string) => {
+    const request = ++crewRequest.current;
+    const query = date ? `?date=${encodeURIComponent(date)}` : '';
+    try {
+      const [driverResponse, helperResponse] = await Promise.all([
+        api.get<Partial<Driver>[]>(`/bms/config/drivers${query}`),
+        api.get<Helper[]>(`/bms/config/helpers${query}`),
+      ]);
+      if (request !== crewRequest.current) return;
+      setDrivers(driverResponse.data ?? []);
+      setHelpers(helperResponse.data ?? []);
+    } catch (error) {
+      if (request !== crewRequest.current) return;
+      console.error('Failed to load crew availability', error);
+      setDrivers([]);
+      setHelpers([]);
+      toast.error('Unable to load crew availability for this service date.');
+    }
+  }, []);
 
 
   const filtered = schedules.filter(s => {
@@ -215,6 +243,11 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       .catch(() => { if (!cancelled) setTimingCheckFailed(true); });
     return () => { cancelled = true; };
   }, [assignTarget?.id]);
+
+  const assignTargetDate = assignTarget?.date;
+  useEffect(() => {
+    if (assignTargetDate) void refreshCrew(assignTargetDate);
+  }, [assignTargetDate, refreshCrew]);
 
 
   function openAssign(entry: ScheduleEntry) {
@@ -327,15 +360,6 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
     }
   }
 
-  async function refreshDrivers() {
-    try {
-      const response = await api.get<Partial<Driver>[]>('/bms/config/drivers');
-      setDrivers(response.data);
-    } catch (error) {
-      console.error('Failed to load drivers', error);
-    }
-  }
-
   async function loadSchedules() {
     setIsLoading(true);
     setLoadError(null);
@@ -354,8 +378,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
   useEffect(() => {
     refreshVehicles();
-    refreshDrivers();
-    refreshHelpers();
+    void refreshCrew();
     refreshGarages();
     loadSchedules();
 
@@ -368,7 +391,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       window.removeEventListener('focus', refresh);
       window.clearInterval(refreshId);
     };
-  }, []);
+  }, [refreshCrew]);
 
 
   const currentVehicle = vehicles.find(v => v.id === selectedVehicle);
@@ -400,17 +423,17 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
   function getAvailableDrivers() {
     if (!assignTarget) return [];
-    return drivers.filter((d) => {
-      const id = d.id ?? '';
-      const isCurrentDriver = id === assignTarget.driverId || d.fullName === assignTarget.assignedDriverName;
-      return id && (d.status === 'Available' || d.status === 'On Duty' || !d.status || isCurrentDriver);
-    });
+    return drivers.filter((driver) => Boolean(driver.id));
   }
 
 
   function getAvailableHelpers() {
     if (!assignTarget) return [];
-    return helpers.filter(h => h.status !== 'On Leave' || assignTarget.helperIds.includes(h.id));
+    return helpers;
+  }
+
+  function isCrewUnavailable(status?: string) {
+    return status === 'Unavailable' || status === 'On Leave' || status === 'Off Duty';
   }
 
   const timingNote = (result?: TimingResult) => (result?.status === 'blocked' ? ` - ${result.message}` : '');
@@ -471,6 +494,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
       await api.put(`/scheduling/${assignTarget.id}/assign`, payload);
       await loadSchedules();
+      await refreshCrewConflicts();
       toast.success(assignTarget.status === 'Assigned'
         ? 'An assignment was updated successfully.'
         : 'A booking was assigned succesfully.');
@@ -508,16 +532,6 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const touchAssignmentField = (field: string) => setAssignmentTouched(current => ({ ...current, [field]: true }));
   const assignmentFieldError = (field: string, value: unknown) => assignmentTouched[field] && !value;
 
-  async function refreshHelpers() {
-    try {
-      const response = await api.get<Helper[]>('/bms/config/helpers');
-      setHelpers(response.data ?? []);
-    } catch (error) {
-      console.error('Failed to load helpers', error);
-    }
-  }
-
-
   return (
     <div className="space-y-6">
       <PageHeader icon={CalendarCheck} title="SCHEDULING" subtitle={<>Schedule bookings and assigns <span className="font-medium text-[#d4a72c]">trucks and teams</span>.</>} subtitleClassName="mt-1 text-sm text-slate-500" />
@@ -527,6 +541,20 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
         <KPICard label="Assigned Bookings" value={assigned} icon={UserCheck} iconColor="#10b981" variant="dashboard-compact" />
         <KPICard label="Unassigned Bookings" value={unassigned} icon={ClipboardList} iconColor="#94a3b8" variant="dashboard-compact" />
       </div>
+
+      {crewConflicts.length > 0 && (
+        <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">
+              Reassignment required for {new Set(crewConflicts.map(conflict => conflict.bookingUuid)).size} booking(s).
+            </p>
+            <p className="mt-1">
+              The current assignment remains in place until Operations selects and saves a replacement crew member.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Search + Filters sit on top of the table as one connected card. */}
       <div>
@@ -586,6 +614,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                 {paginated.map(s => {
                   const vehicle = vehicles.find(v => v.id === s.vehicleId);
                   const driver = getScheduleDriver(s);
+                  const conflicts = conflictsForSchedule(s);
                   return (
                     <tr key={s.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-3 py-2 align-middle">
@@ -602,6 +631,11 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                       </td>
                       <td className="px-3 py-2 align-middle">
                         <span className={`inline-block min-w-[110px] text-sm whitespace-nowrap ${driver ? 'text-slate-700' : 'text-slate-500'}`}>{driver ? driver.fullName : 'Not assigned'}</span>
+                        {conflicts.length > 0 && (
+                          <span title={conflictMessagesForSchedule(s).join('\n')} className="mt-1 block w-fit whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                            Crew on leave
+                          </span>
+                        )}
                       </td>
                       <td className="max-w-[200px] px-3 py-2 align-middle">
                         <span className="block max-w-[200px] truncate text-sm text-slate-700" title={s.origin}>{s.origin}</span>
@@ -617,6 +651,11 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                       </td>
                       <td className="px-3 py-2 align-middle">
                         <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} />
+                        {conflicts.length > 0 && (
+                          <span title={conflictMessagesForSchedule(s).join('\n')} className="mt-1 block w-fit whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                            Reassignment required
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-2 align-middle">
                         <div className="flex items-center justify-center">
@@ -680,6 +719,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             onMonthChange={(year, month) => { setCalYear(year); setCalMonth(month); }}
             canAssign={canAssign}
             getCrew={getScheduleCrew}
+            getConflicts={conflictMessagesForSchedule}
             onView={openView}
             onAssign={openAssign}
             layout="split"
@@ -825,11 +865,18 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                         </SelectTrigger>
                         <SelectContent>
                           {availableDrivers.length === 0 && <SelectItem value="none" disabled>No available drivers</SelectItem>}
-                          {availableDrivers.map(driver => (
-                            <SelectItem key={driver.id ?? driver.fullName} value={driver.id ?? ''} disabled={resourceTiming?.drivers[driver.id ?? '']?.status === 'blocked' && driver.id !== selectedDriver}>
-                              {driver.fullName ?? 'Unknown'}{timingNote(resourceTiming?.drivers[driver.id ?? ''])}
+                          {availableDrivers.map(driver => {
+                            const id = driver.id ?? '';
+                            const timing = resourceTiming?.drivers[id];
+                            const reason = driver.availabilityReason || (driver.status && driver.status !== 'Available' ? driver.status : '');
+                            return (
+                            <SelectItem key={id || driver.fullName} value={id} disabled={
+                              (isCrewUnavailable(driver.status) && id !== selectedDriver)
+                              || (timing?.status === 'blocked' && id !== selectedDriver)
+                            }>
+                              {driver.fullName ?? 'Unknown'}{reason ? ` · ${driver.status}: ${reason}` : ''}{timingNote(timing)}
                             </SelectItem>
-                          ))}
+                          );})}
                         </SelectContent>
                       </Select>
                       {assignmentFieldError('driver', selectedDriver) && <p className="mt-1 text-sm font-medium text-red-600">Driver is required.</p>}
@@ -847,7 +894,18 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                                 <UsersRound className="mr-2 h-[18px] w-[18px] shrink-0 text-slate-500" aria-hidden="true" /><SelectValue placeholder="Select or type a helper" />
                               </SelectTrigger>
                               <SelectContent>
-                                {availableHelpers.filter(helper => !selectedHelpers.includes(helper.id) || selectedHelpers[index] === helper.id).map(helper => <SelectItem key={helper.id} value={helper.id} disabled={resourceTiming?.helpers[helper.id]?.status === 'blocked' && selectedHelpers[index] !== helper.id}>{helper.fullName}{timingNote(resourceTiming?.helpers[helper.id])}</SelectItem>)}
+                                {availableHelpers.filter(helper => !selectedHelpers.includes(helper.id) || selectedHelpers[index] === helper.id).map(helper => {
+                                  const timing = resourceTiming?.helpers[helper.id];
+                                  const reason = helper.availabilityReason || (helper.status && helper.status !== 'Available' ? helper.status : '');
+                                  return (
+                                    <SelectItem key={helper.id} value={helper.id} disabled={
+                                      (isCrewUnavailable(helper.status) && selectedHelpers[index] !== helper.id)
+                                      || (timing?.status === 'blocked' && selectedHelpers[index] !== helper.id)
+                                    }>
+                                      {helper.fullName}{reason ? ` · ${helper.status}: ${reason}` : ''}{timingNote(timing)}
+                                    </SelectItem>
+                                  );
+                                })}
                               </SelectContent>
                             </Select>
                             </div>
@@ -916,6 +974,17 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
         garage={vehicles.find(v => v.id === viewTarget?.vehicleId)?.garage}
         driver={viewTarget ? getScheduleDriver(viewTarget)?.fullName : undefined}
         helpers={viewTarget?.helperIds.map(id => helpers.find(helper => helper.id === id)?.fullName).filter(Boolean).join(', ')}
+        warning={conflictsForSchedule(viewTarget).length > 0 ? <>
+          <p className="font-semibold">Reassignment required</p>
+          <ul className="mt-1 list-inside list-disc">
+            {viewTarget && conflictMessagesForSchedule(viewTarget).map((message, index) => <li key={`${message}-${index}`}>{message}</li>)}
+          </ul>
+          <p className="mt-2">Reassign the crew before distributing the Job Order.</p>
+        </> : undefined}
+        onReassign={canAssign && viewTarget && conflictsForSchedule(viewTarget).length > 0 ? () => {
+          openAssign(viewTarget);
+          setViewTarget(null);
+        } : undefined}
       />
     </div>
   );

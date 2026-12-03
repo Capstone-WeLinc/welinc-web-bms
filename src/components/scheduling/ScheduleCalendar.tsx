@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Eye, Pencil } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Eye, Pencil, TriangleAlert } from 'lucide-react';
 import type { ScheduleEntry } from '../../lib/types';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -113,6 +113,7 @@ type Props = {
   onMonthChange: (year: number, month: number) => void;
   canAssign: boolean;
   getCrew: (entry: ScheduleEntry) => ScheduleCrew;
+  getConflicts?: (entry: ScheduleEntry) => string[];
   onView: (entry: ScheduleEntry) => void;
   onAssign: (entry: ScheduleEntry) => void;
   /** "split" puts the calendar and the day details (on the right) in two separate cards. */
@@ -144,7 +145,7 @@ function DetailGroup({ title, children }: { title: string; children: ReactNode }
 const readableService = (value: string) => (value === value.toUpperCase() ? value.charAt(0) + value.slice(1).toLowerCase() : value);
 
 /** Month overview with a readable agenda for the selected day. Shared by Admin and Operations. */
-export default function ScheduleCalendar({ schedules, year, month, onMonthChange, canAssign, getCrew, onView, onAssign, layout = 'combined' }: Props) {
+export default function ScheduleCalendar({ schedules, year, month, onMonthChange, canAssign, getCrew, getConflicts = () => [], onView, onAssign, layout = 'combined' }: Props) {
   const split = layout === 'split';
   const today = localDateKey(new Date());
   const monthPrefix = `${year}-${pad2(month + 1)}`;
@@ -244,19 +245,21 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                     )}
                   </div>
                   <div className="mt-1 hidden space-y-1 sm:block">
-                    {entries.slice(0, MAX_ENTRIES_IN_CELL).map(entry => (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        title={`${pickupLabel(entry)} - ${entry.client} (${entry.status})`}
-                        aria-label={`${pickupLabel(entry)}, ${entry.client}, ${entry.status}`}
-                        onClick={event => { event.stopPropagation(); setSelectedDate(dateKey); setOpenEntryId(entry.id); }}
-                        className={`block w-full min-w-0 rounded-md border-l-[3px] px-1.5 py-1 text-left transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/40 ${entry.status === 'Assigned' ? 'border-emerald-500 bg-emerald-50' : 'border-amber-500 bg-amber-50'}`}
-                      >
-                        <span className="block truncate text-xs font-semibold tabular-nums text-slate-900">{pickupLabel(entry)}</span>
-                        <span className="block truncate text-xs text-slate-700">{entry.client}</span>
-                      </button>
-                    ))}
+                    {entries.slice(0, MAX_ENTRIES_IN_CELL).map(entry => {
+                      const conflicts = getConflicts(entry);
+                      return <button
+                          key={entry.id}
+                          type="button"
+                          title={`${pickupLabel(entry)} - ${entry.client} (${entry.status})${conflicts.length ? ` · Reassignment required: ${conflicts.join('; ')}` : ''}`}
+                          aria-label={`${pickupLabel(entry)}, ${entry.client}, ${entry.status}${conflicts.length ? ', reassignment required' : ''}`}
+                          onClick={event => { event.stopPropagation(); setSelectedDate(dateKey); setOpenEntryId(entry.id); }}
+                          className={`block w-full min-w-0 rounded-md border-l-[3px] px-1.5 py-1 text-left transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/40 ${conflicts.length ? 'border-red-500 bg-red-50' : entry.status === 'Assigned' ? 'border-emerald-500 bg-emerald-50' : 'border-amber-500 bg-amber-50'}`}
+                        >
+                          <span className="block truncate text-xs font-semibold tabular-nums text-slate-900">{pickupLabel(entry)}</span>
+                          <span className="block truncate text-xs text-slate-700">{entry.client}</span>
+                          {conflicts.length > 0 && <span className="block truncate text-[10px] font-semibold text-red-700">Reassignment required</span>}
+                        </button>;
+                    })}
                     {hiddenCount > 0 && (
                       <button type="button" onClick={event => { event.stopPropagation(); selectDay(dateKey); }} className="w-full rounded px-1.5 py-0.5 text-left text-xs font-medium text-[#1a1f6e] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/40">
                         +{hiddenCount} more
@@ -289,6 +292,7 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
         ) : activeEntries.map(entry => {
           const isOpen = openEntryId === undefined ? activeEntries.length === 1 : openEntryId === entry.id;
           const crew = getCrew(entry);
+          const conflicts = getConflicts(entry);
           const dispatch = parseScheduleTime(entry.dispatchTime)?.label ?? entry.dispatchTime;
           const noCrewYet = crew.truck === 'Not assigned' && crew.driver === 'Not assigned' && crew.helpers === 'Not assigned' && crew.garage === 'Not assigned';
           return (
@@ -302,13 +306,25 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                 <span className="w-[76px] shrink-0 text-[15px] font-semibold tabular-nums text-[#1a1f6e]">{pickupLabel(entry)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-[15px] font-medium text-slate-900">{entry.client}</span>
-                  <span className="mt-1.5 block"><ScheduleStatusBadge status={entry.status} date={entry.date} time={pickupValue(entry)} /></span>
+                  <span className="mt-1.5 flex flex-wrap items-center gap-1">
+                    <ScheduleStatusBadge status={entry.status} date={entry.date} time={pickupValue(entry)} />
+                    {conflicts.length > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">Reassignment required</span>}
+                  </span>
                 </span>
                 <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-slate-500 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {isOpen && (
                 <div className="space-y-5 border-t border-slate-200/70 p-4">
+                  {conflicts.length > 0 && (
+                    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                      <p className="flex items-center gap-2 font-semibold"><TriangleAlert size={16} aria-hidden="true" />Reassignment required</p>
+                      <ul className="mt-1 list-inside list-disc">{conflicts.map((message, index) => <li key={`${message}-${index}`}>{message}</li>)}</ul>
+                      {canAssign && <button type="button" onClick={() => onAssign(entry)} className="mt-3 rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700/40">
+                        Reassign team
+                      </button>}
+                    </div>
+                  )}
                   <DetailGroup title="Job details">
                     <dl className="space-y-1.5">
                       <DetailRow label="Booking no." value={entry.bookingNo ?? '-'} />
@@ -352,7 +368,7 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                     ) : (
                       <button type="button" onClick={() => onView(entry)} className={outlineButtonClass}><Eye size={15} aria-hidden="true" />View</button>
                     )}
-                    {canAssign && entry.status === 'Assigned' && (
+                    {canAssign && entry.status === 'Assigned' && conflicts.length === 0 && (
                       <button type="button" onClick={() => onAssign(entry)} className={outlineButtonClass}><Pencil size={15} aria-hidden="true" />Edit</button>
                     )}
                   </div>

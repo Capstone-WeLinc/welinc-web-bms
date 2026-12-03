@@ -5,9 +5,10 @@ import CardPagination from '../../components/ui/CardPagination';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Contact, Eye, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX, Users } from 'lucide-react';
 import ModalHeader from '../../components/ui/ModalHeader';
+import { DatePicker } from '../../components/ui/DatePicker';
 import { api } from '../../lib/api';
 import { formatPhoneLocal } from '../../lib/phone';
-import type { CrewStatus, Driver, Helper, Vehicle, VehicleStatus } from '../../lib/types';
+import type { CrewAvailabilityWeekday, CrewStatus, CrewWeeklyAvailability, Driver, Helper, Vehicle, VehicleStatus } from '../../lib/types';
 import { Dialog, DialogContent } from '../../components/ui/Dialog';
 import { FRESH_FLEET, availabilityPageUrl, filterOptions, fleetUpdatedLabel, readAvailabilityPage, type FleetSource } from '../../lib/fleet-source';
 
@@ -39,12 +40,13 @@ type VehicleAvailabilityRecord = Vehicle & {
 };
 
 const VEHICLE_FILTERS: Array<DisplayVehicleStatus | 'All'> = ['All', 'Available', 'Assigned', 'Under Maintenance', 'Under Repair'];
-const DRIVER_FILTERS: Array<CrewStatus | 'All'> = ['All', 'Available', 'On Duty', 'On Leave'];
-const HELPER_FILTERS: Array<CrewStatus | 'All'> = ['All', 'Available', 'On Duty', 'On Leave'];
+const DRIVER_FILTERS: Array<CrewStatus | 'All'> = ['All', 'Available', 'Unavailable', 'On Duty', 'On Leave'];
+const HELPER_FILTERS: Array<CrewStatus | 'All'> = ['All', 'Available', 'Unavailable', 'On Duty', 'On Leave'];
 
 function displayHelperStatus(status?: string | null): CrewStatus {
-  const normalized = (status || 'Available').trim().toLowerCase().replace(/[_-]+/g, ' ');
-  return normalized === 'off duty' ? 'Available' : (status || 'Available') as CrewStatus;
+  const normalized = (status || 'Unavailable').trim().toLowerCase().replace(/[_-]+/g, ' ');
+  if (normalized === 'off duty') return 'Unavailable';
+  return (status || 'Unavailable') as CrewStatus;
 }
 
 // Cards sit 2 or 3 across, so each batch is a multiple of 6 to keep every row full.
@@ -121,6 +123,9 @@ function normalizeDriver(driver: ApiCrew): Driver {
     licenseType: driver.licenseType || 'Professional',
     licenseExpiry: driver.licenseExpiry || '',
     status: displayHelperStatus(driver.status || driver.crewStatus),
+    availabilityReason: driver.availabilityReason ?? null,
+    availabilityWeekdays: driver.availabilityWeekdays,
+    availabilityIsSet: driver.availabilityIsSet ?? false,
     emergencyName: driver.emergencyName || '',
     emergencyContact: driver.emergencyContact || '',
     vehicleId: driver.vehicleId || null,
@@ -163,6 +168,26 @@ type AvailabilityAnswer = RawVehicle[] | { vehicles?: RawVehicle[]; fleet?: Flee
 // (spec bms/0032); `include=fleet` adds whether the list is VMMS's latest answer (spec bms/0026).
 const SEARCH_DELAY_MS = 300;
 
+function manilaToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+const WEEKDAY_LABELS: ReadonlyArray<[CrewAvailabilityWeekday, string]> = [
+  ['MONDAY', 'Mon'],
+  ['TUESDAY', 'Tue'],
+  ['WEDNESDAY', 'Wed'],
+  ['THURSDAY', 'Thu'],
+  ['FRIDAY', 'Fri'],
+  ['SATURDAY', 'Sat'],
+  ['SUNDAY', 'Sun'],
+];
+
+function availableDaysText(weekdays?: CrewWeeklyAvailability, isSet?: boolean) {
+  if (!isSet || !weekdays) return 'Schedule not set';
+  const days = WEEKDAY_LABELS.filter(([weekday]) => weekdays[weekday]).map(([, label]) => label);
+  return days.length ? days.join(', ') : 'No days selected';
+}
+
 export default function VehicleAvailability() {
   const [vehicles, setVehicles] = useState<VehicleAvailabilityRecord[]>([]);
   const [vehiclesLoading, setVehiclesLoading] = useState(true);
@@ -181,6 +206,8 @@ export default function VehicleAvailability() {
   const [vehiclesTotal, setVehiclesTotal] = useState(0);
   const [vehicleGarages, setVehicleGarages] = useState<string[]>([]);
   const [vehicleTypes, setVehicleTypes] = useState<string[]>([]);
+  const [selectedDate, setSelectedDate] = useState(manilaToday);
+  const [crewAvailabilityError, setCrewAvailabilityError] = useState(false);
   const [vehicleSearch, setVehicleSearch] = useState('');
   const vehicleRequest = useRef(0);
   const vehiclePageUrl = useRef('');
@@ -229,39 +256,46 @@ export default function VehicleAvailability() {
 
   useEffect(() => {
     let mounted = true;
+    setCrewAvailabilityError(false);
 
-    api.get<ApiCrew[]>('/bms/config/drivers')
+    api.get<ApiCrew[]>(`/bms/config/drivers?date=${encodeURIComponent(selectedDate)}`)
       .then((response) => {
-        if (mounted && response.data.length > 0) {
+        if (mounted) {
           const fetched = response.data.map(normalizeDriver);
-          setDrivers(prev => {
-            const map = new Map(prev.map(d => [d.id, d]));
-            fetched.forEach(d => map.set(d.id, d));
-            return Array.from(map.values());
-          });
+          setDrivers(fetched);
         }
       })
       .catch((error) => {
-        console.error('Failed to load drivers, using sample data', error);
+        console.error('Failed to load drivers', error);
+        if (mounted) {
+          setDrivers([]);
+          setCrewAvailabilityError(true);
+        }
       });
 
-    api.get<Helper[]>('/bms/config/helpers')
+    api.get<Helper[]>(`/bms/config/helpers?date=${encodeURIComponent(selectedDate)}`)
       .then((response) => {
         if (mounted) setHelpers((response.data ?? []).map(normalizeHelper));
       })
-      .catch((error) => console.error('Failed to load helpers', error));
+      .catch((error) => {
+        console.error('Failed to load helpers', error);
+        if (mounted) {
+          setHelpers([]);
+          setCrewAvailabilityError(true);
+        }
+      });
 
     return () => {
       mounted = false;
     };
-  }, [vehicleRetry]);
+  }, [vehicleRetry, selectedDate]);
 
   // Statuses change when a driver or helper files leave or an emergency (specs bms/0003, 0005), so refresh quietly.
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
-      api.get<ApiCrew[]>('/bms/config/drivers').then((response) => { if (response.data.length > 0) setDrivers(response.data.map(normalizeDriver)); }).catch(() => undefined);
-      api.get<Helper[]>('/bms/config/helpers').then((response) => setHelpers((response.data ?? []).map(normalizeHelper))).catch(() => undefined);
+      api.get<ApiCrew[]>(`/bms/config/drivers?date=${encodeURIComponent(selectedDate)}`).then((response) => setDrivers(response.data.map(normalizeDriver))).catch((error) => console.error('Failed to refresh drivers', error));
+      api.get<Helper[]>(`/bms/config/helpers?date=${encodeURIComponent(selectedDate)}`).then((response) => setHelpers((response.data ?? []).map(normalizeHelper))).catch((error) => console.error('Failed to refresh helpers', error));
       // The page of trucks on screen, as it is now
       if (vehiclePageUrl.current) void loadVehicles(vehiclePageUrl.current, true);
     };
@@ -269,7 +303,7 @@ export default function VehicleAvailability() {
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
-  }, [loadVehicles]);
+  }, [loadVehicles, selectedDate]);
 
   const activeFilters = activeTab === 'vehicles' ? VEHICLE_FILTERS : activeTab === 'helpers' ? HELPER_FILTERS : DRIVER_FILTERS;
   const searchPlaceholder = activeTab === 'vehicles'
@@ -357,10 +391,32 @@ export default function VehicleAvailability() {
               <StatusFilter options={garageOptions} value={garageFilter} onChange={setGarageFilter} allLabel="All Garages" ariaLabel="Filter by garage" />
               <StatusFilter options={typeOptions} value={typeFilter} onChange={setTypeFilter} allLabel="All Truck Types" ariaLabel="Filter by truck type" />
             </>}
+            {activeTab !== 'vehicles' && (
+              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                <label id="availability-service-date-label" htmlFor="availability-service-date" className="whitespace-nowrap text-sm font-medium text-slate-700">Service date</label>
+                <DatePicker
+                  id="availability-service-date"
+                  popover
+                  required
+                  ariaLabelledBy="availability-service-date-label"
+                  value={selectedDate}
+                  onChange={setSelectedDate}
+                  placeholder="Select service date"
+                  className="w-[210px] [&>button]:!h-[42px] [&>button]:!rounded-lg [&>button]:!border-slate-300 [&>button]:!bg-white [&>button]:!px-3 [&>button]:!text-sm [&>button]:!text-slate-900 [&>button]:focus:!border-[#1a1f6e] [&>button]:focus:!ring-2 [&>button]:focus:!ring-[#1a1f6e]/20"
+                />
+              </div>
+            )}
             <StatusFilter options={activeFilters as string[]} value={statusFilter} onChange={setStatusFilter} />
           </div>
         </div>
       </section>
+
+      {crewAvailabilityError && activeTab !== 'vehicles' && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          Crew availability for this date could not be loaded. Retry to avoid relying on stale statuses.
+          <button type="button" onClick={() => setVehicleRetry(value => value + 1)} className="ml-2 font-semibold underline">Retry</button>
+        </div>
+      )}
 
       {/* VMMS is offline: the list is the last copy, and assigning waits for VMMS (spec bms/0026) */}
       {activeTab === 'vehicles' && fleet.offline && !vehiclesLoading && !vehiclesError && (
@@ -447,6 +503,7 @@ const CARD_GRID = 'grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3';
 /** Status pill in the same shape as the Active/Inactive pill on Services Offered. */
 const STATUS_PILL: Record<DisplayVehicleStatus | CrewStatus, string> = {
   Available: 'border-emerald-300 bg-emerald-50 text-emerald-700',
+  Unavailable: 'border-rose-300 bg-rose-50 text-rose-700',
   Assigned: 'border-sky-300 bg-sky-50 text-sky-700',
   'On Duty': 'border-sky-300 bg-sky-50 text-sky-700',
   'Under Maintenance': 'border-amber-300 bg-amber-50 text-amber-700',
@@ -613,6 +670,8 @@ function DriverGrid({
             subtitle={driver.licenseType ? `Driver · ${driver.licenseType}` : 'Driver'}
             details={[
               ...(driver.leaveUntil ? [{ label: 'On leave until', value: formatDriverModalDate(driver.leaveUntil) }] : []),
+              { label: 'Available days', value: availableDaysText(driver.availabilityWeekdays, driver.availabilityIsSet), muted: !driver.availabilityIsSet },
+              ...(driver.availabilityIsSet && driver.availabilityReason ? [{ label: 'Selected date', value: driver.availabilityReason }] : []),
               { label: 'Contact', value: notRecorded(contact), muted: !contact },
               { label: 'License', value: driver.licenseExpiry ? <LicenseExpiry value={driver.licenseExpiry} /> : 'Not recorded', muted: !driver.licenseExpiry },
               { label: 'Truck', value: plate || 'No truck assigned', muted: !plate },
@@ -651,6 +710,8 @@ function HelperGrid({
             subtitle="Helper"
             details={[
               ...(helper.leaveUntil ? [{ label: 'On leave until', value: formatDriverModalDate(helper.leaveUntil) }] : []),
+              { label: 'Available days', value: availableDaysText(helper.availabilityWeekdays, helper.availabilityIsSet), muted: !helper.availabilityIsSet },
+              ...(helper.availabilityIsSet && helper.availabilityReason ? [{ label: 'Selected date', value: helper.availabilityReason }] : []),
               { label: 'Contact', value: notRecorded(contact), muted: !contact },
               { label: 'Truck', value: plate || 'No truck assigned', muted: !plate },
             ]}
@@ -911,6 +972,29 @@ function CrewSection({ title, wide = false, children }: { title: string; wide?: 
   </section>;
 }
 
+function CrewAvailabilitySection({ weekdays, isSet }: { weekdays?: CrewWeeklyAvailability; isSet?: boolean }) {
+  return <CrewSection title="Weekly availability">
+    {!isSet || !weekdays ? (
+      <p className="py-2.5 text-sm text-slate-500">No weekly availability has been set.</p>
+    ) : (
+      <div className="flex flex-wrap gap-2">
+        {WEEKDAY_LABELS.map(([weekday, label]) => (
+          <span
+            key={weekday}
+            className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
+              weekdays[weekday]
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-slate-200 bg-slate-50 text-slate-500'
+            }`}
+          >
+            {label}: {weekdays[weekday] ? 'Available' : 'Unavailable'}
+          </span>
+        ))}
+      </div>
+    )}
+  </CrewSection>;
+}
+
 /** The truck the driver or helper is on now, from the same vehicle list the cards use. */
 function CrewTruckSection({ truck, wide = false }: { truck: VehicleAvailabilityRecord | null; wide?: boolean }) {
   return <CrewSection title="Assigned truck" wide={wide}>
@@ -943,6 +1027,7 @@ function DriverDetails({ driver, truck, onClose }: { driver: Driver | null; truc
       ]}
     >
       {driver && <>
+        <CrewAvailabilitySection weekdays={driver.availabilityWeekdays} isSet={driver.availabilityIsSet} />
         <CrewSection title="Contact details">
           <DriverContactRow label="Contact number" value={phone(driver.contact)} />
           <DriverContactRow label="Email" value={driver.email} />
@@ -1010,6 +1095,7 @@ function HelperDetails({ helper, truck, onClose }: { helper: Helper | null; truc
       ]}
     >
       {helper && <>
+        <CrewAvailabilitySection weekdays={helper.availabilityWeekdays} isSet={helper.availabilityIsSet} />
         <CrewSection title="Contact details">
           <DriverContactRow label="Contact number" value={phone(helper.contact)} />
           <DriverContactRow label="Email" value={helper.email} last />
@@ -1027,6 +1113,7 @@ function HelperDetails({ helper, truck, onClose }: { helper: Helper | null; truc
 function CrewStatusBadge({ status, detail = false }: { status: CrewStatus; detail?: boolean }) {
   const styles: Record<CrewStatus, string> = {
     'Available': 'border-emerald-400 text-emerald-600 bg-emerald-50',
+    'Unavailable': 'border-rose-400 text-rose-600 bg-rose-50',
     'On Duty': 'border-sky-400 text-sky-600 bg-sky-50',
     'Off Duty': 'border-rose-400 text-rose-600 bg-rose-50',
     'On Leave': 'border-purple-400 text-purple-600 bg-purple-50',
