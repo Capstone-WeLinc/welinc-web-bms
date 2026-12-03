@@ -20,7 +20,7 @@ const FLEET_PATH = '/admin/vehicle-availability';
 const TREND_PERIODS = ['weekly', 'monthly', 'yearly'] as const;
 
 type TrendPeriod = (typeof TREND_PERIODS)[number];
-type ApprovalCounts = { total: number; booking: number; collection: number; refund: number; overdue: number; collectionAmount: number; refundAmount: number };
+type ApprovalCounts = { total: number; booking: number; refund: number; overdue: number; refundAmount: number };
 type FleetVehicle = { id: string; status: string; isAssigned?: boolean };
 type DashboardSchedule = ScheduleEntry & { vehicle?: { plateNumber?: string } | null; assignedDriver?: { fullName?: string } | null; jobOrderTruck?: string | null };
 // Spec bms/0033: the figures the services count in their databases for this dashboard
@@ -43,7 +43,7 @@ type DashboardData = {
 const EMPTY_DATA: DashboardData = {
   trendCounts: {}, schedules: [], unassignedBeforeToday: 0, toDistribute: 0, vehicles: [], drivers: [], issues: 0,
   revenue: { today: 0, month: 0 },
-  approvals: { total: 0, booking: 0, collection: 0, refund: 0, overdue: 0, collectionAmount: 0, refundAmount: 0 },
+  approvals: { total: 0, booking: 0, refund: 0, overdue: 0, refundAmount: 0 },
 };
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
 const pickupValue = (schedule: ScheduleEntry) => schedule.pickupTime || schedule.time;
@@ -298,7 +298,6 @@ export default function AdminDashboard() {
             ) : (
               <div className="space-y-2.5">
                 {approvals.booking > 0 && <ActionRow label="Reschedules & Cancellations" detail="Requests to approve or reject" value={approvals.booking} tone="blue" onClick={() => navigate(`${APPROVALS_PATH}?type=booking`)} />}
-                {approvals.collection > 0 && <ActionRow label="Collections to Verify" detail={`${peso.format(approvals.collectionAmount)} waiting for verification`} value={approvals.collection} tone="amber" onClick={() => navigate(`${APPROVALS_PATH}?type=collection`)} />}
                 {approvals.refund > 0 && <ActionRow label="Refunds to Approve" detail={`${peso.format(approvals.refundAmount)} requested`} value={approvals.refund} tone="emerald" onClick={() => navigate(`${APPROVALS_PATH}?type=refund`)} />}
                 {approvals.overdue > 0 && <p className="flex items-center gap-2 pt-1 text-sm font-medium text-red-700"><AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />{approvals.overdue} waiting over 24 hours</p>}
               </div>
