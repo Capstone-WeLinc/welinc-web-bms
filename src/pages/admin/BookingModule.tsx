@@ -16,6 +16,7 @@ import { normalizeBookingStatus, formatBookingAmount } from '../../lib/booking';
 import { subscribeToBookingStatusUpdates } from '../../lib/booking-sync';
 import WelincReviewPanel from '../../components/booking/WelincReviewPanel';
 import { SearchInput, StatusFilter } from '../../components/ui/ListSearchFilters';
+import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 
 type BookingFilter = BookingStatus | 'All';
 
@@ -43,6 +44,7 @@ export default function Bookings() {
   const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; rescheduled: number; completed: number; cancelled: number }>(
     '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, rescheduled: 0, completed: 0, cancelled: 0 },
   );
+  const { impacts: vmmsImpacts, error: vmmsImpactsError } = useVmmsImpactMap(list.items.map((booking) => booking.id));
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const paginated = list.items;
@@ -117,6 +119,8 @@ export default function Bookings() {
 
       <WelincReviewPanel />
 
+      {vmmsImpactsError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">VMMS impact flags could not be refreshed. Reload the page before relying on booking status.</p>}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
         {kpis.map(({ label, value, color, icon: Icon }) => (
           <div key={label} className="flex min-h-[96px] min-w-0 items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
@@ -152,7 +156,10 @@ export default function Bookings() {
               {paginated.map(b => (
                 <tr key={b.id} className="hover:bg-slate-50 transition-colors">
                   <td className="w-px whitespace-nowrap px-3 py-2 pr-6 align-middle">
-                    <span className="whitespace-nowrap text-sm font-medium tabular-nums text-slate-900">{b.bookingNo ?? '-'}</span>
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="whitespace-nowrap text-sm font-medium tabular-nums text-slate-900">{b.bookingNo ?? '-'}</span>
+                      {vmmsImpacts[b.id] && <span title={vmmsImpacts[b.id].reason} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Needs update</span>}
+                    </div>
                   </td>
                   <td className="px-3 py-2 align-middle">
                     <p className="truncate text-sm font-medium leading-tight text-slate-900">{b.client}</p>

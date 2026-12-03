@@ -31,6 +31,7 @@ import {
   DialogContent,
 } from '../../components/ui/Dialog';
 import { useCrewLeaveConflicts } from '../../hooks/useCrewLeaveConflicts';
+import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 
 
 function toPesoString(n: number | string | null | undefined): string {
@@ -91,6 +92,9 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
   const list = usePagedList<ApiJobOrder & { booking?: Booking }, { total: number; pending: number; distributed: number }>(
     '/job-order/page', { status: statusFilter, search }, currentPage, rowsPerPage, { total: 0, pending: 0, distributed: 0 },
     () => toast.error('Failed to load job orders'),
+  );
+  const { impacts: vmmsImpacts, error: vmmsImpactsError } = useVmmsImpactMap(
+    list.items.flatMap((item) => item.booking?.id ? [item.booking.id] : []),
   );
   const [jobOrders, setJobOrders] = useState<(JobOrder & { booking?: Booking })[]>([]);
   const [listLoaded, setListLoaded] = useState(false);
@@ -408,6 +412,8 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
           </div>
       </div>
 
+      {vmmsImpactsError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">VMMS impact flags could not be refreshed. Reload the page before relying on Job Order status.</p>}
+
       {/* Table */}
       <div className="!mt-0 rounded-none border border-slate-200 bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-800">
         <div className="overflow-x-auto">
@@ -451,6 +457,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
                         >
                           Reassignment required
                         </span>}
+                        {booking?.id && vmmsImpacts[booking.id] && <span title={vmmsImpacts[booking.id].reason} className="block w-fit whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Needs update</span>}
                       </div>
                     </td>
                     <td className="px-3 py-2">
