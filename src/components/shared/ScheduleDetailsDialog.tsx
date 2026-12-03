@@ -13,6 +13,8 @@ type Props = {
   helpers?: string;
   garage?: string;
   showDecorativeIcons?: boolean;
+  warning?: ReactNode;
+  onReassign?: () => void;
 };
 
 function SectionTitle({ children }: { children: ReactNode }) {
@@ -51,7 +53,7 @@ function formatScheduleDate(value?: string) {
   return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(date);
 }
 
-export default function ScheduleDetailsDialog({ schedule, onClose, vehicle, vehicleModel, driver, helpers, garage, showDecorativeIcons = true }: Props) {
+export default function ScheduleDetailsDialog({ schedule, onClose, vehicle, vehicleModel, driver, helpers, garage, showDecorativeIcons = true, warning, onReassign }: Props) {
   const clientInitials = schedule?.client.split(/\s+/).filter(Boolean).slice(0, 2).map(name => name[0]).join('').toUpperCase() || '';
   return <Dialog open={!!schedule} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent hideCloseButton aria-describedby={undefined} className="w-[calc(100%-2rem)] max-w-[560px] max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl border-0 bg-white p-0 gap-0 shadow-xl">
@@ -59,6 +61,12 @@ export default function ScheduleDetailsDialog({ schedule, onClose, vehicle, vehi
         <ModalHeader title="Schedule details" subtitle={schedule.bookingNo || undefined} closeLabel="Close schedule details" />
 
         <div className="max-h-[70vh] space-y-3 overflow-y-auto bg-[#f1f4fa] p-4">
+          {warning && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
+            {warning}
+            {onReassign && <button type="button" onClick={onReassign} className="mt-3 rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700/40">
+              Reassign team
+            </button>}
+          </div>}
           {schedule.permitRequired && <div role="alert" className="flex items-center gap-3.5 rounded-xl border border-red-300 bg-red-50 p-3.5">
             {showDecorativeIcons && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700"><TriangleAlert className="h-4 w-4" aria-hidden="true" /></span>}
             <div><p className="text-sm font-medium text-red-800">Barangay pass / permit required</p><p className="text-sm text-red-700">Confirm it's secured before dispatch.</p></div>

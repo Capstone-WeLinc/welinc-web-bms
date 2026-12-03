@@ -163,7 +163,9 @@ export interface Vehicle {
   garage?: string;
 }
 
-export type CrewStatus = 'Available' | 'On Duty' | 'Off Duty' | 'On Leave';
+export type CrewStatus = 'Available' | 'Unavailable' | 'On Duty' | 'Off Duty' | 'On Leave';
+export type CrewAvailabilityWeekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+export type CrewWeeklyAvailability = Record<CrewAvailabilityWeekday, boolean>;
 
 /**
  * A driver. `userId`, `fullName`, `email` and `contact` come from the account in Auth; BMS keeps no
@@ -185,6 +187,9 @@ export interface Driver {
   vehicleId: string | null;
   /** Last day of an approved leave or an emergency, when status is On Leave (spec bms/0003). */
   leaveUntil?: string;
+  availabilityReason?: string | null;
+  availabilityWeekdays?: CrewWeeklyAvailability;
+  availabilityIsSet?: boolean;
 }
 
 /** A helper; as with `Driver`, the account fields come from Auth (spec bms/0012). */
@@ -199,6 +204,9 @@ export interface Helper {
   emergencyContact?: string;
   /** Last day of an approved leave or an emergency, when status is On Leave (spec bms/0003). */
   leaveUntil?: string;
+  availabilityReason?: string | null;
+  availabilityWeekdays?: CrewWeeklyAvailability;
+  availabilityIsSet?: boolean;
 }
 
 export type PaymentStatus = 'Paid' | 'Pending' | 'Partial';

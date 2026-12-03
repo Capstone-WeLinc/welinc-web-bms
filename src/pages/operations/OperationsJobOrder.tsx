@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Clock3,
   CheckCircle2,
+  TriangleAlert,
 } from 'lucide-react';
 import { BookingCostSummary, buildCostLines, loadMaterialPrices } from '../../components/booking/CostSummary';
 import { toast } from 'sonner';
@@ -29,6 +30,7 @@ import {
   Dialog,
   DialogContent,
 } from '../../components/ui/Dialog';
+import { useCrewLeaveConflicts } from '../../hooks/useCrewLeaveConflicts';
 
 
 function toPesoString(n: number | string | null | undefined): string {
@@ -82,6 +84,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
   const [viewJobOrder, setViewJobOrder] = useState<JobOrder | null>(null);
+  const { crewConflicts } = useCrewLeaveConflicts();
 
   // Spec bms/0042: one page at a time from the server, with the search, status filter and the three counts.
   // Each row carries its booking; its amount and payment status come from its own post-service record.
@@ -141,6 +144,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const paginated = jobOrders;
+  const affectedTripCount = new Set(crewConflicts.map((conflict) => conflict.bookingUuid)).size;
 
   function getScheduleForJobOrder(jobOrder: JobOrder) {
     return schedules.find(schedule => schedule.bookingId === jobOrder.bookingId);
@@ -148,6 +152,11 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
 
   function getBookingForJobOrder(jobOrder: JobOrder) {
     return (jobOrder as JobOrder & { booking?: Booking }).booking;
+  }
+
+  function getCrewConflicts(jobOrder: JobOrder) {
+    const bookingUuid = getBookingForJobOrder(jobOrder)?.id || getScheduleForJobOrder(jobOrder)?.id;
+    return bookingUuid ? crewConflicts.filter((conflict) => conflict.bookingUuid === bookingUuid) : [];
   }
 
   function getVehicleLabel(schedule?: ScheduleEntry) {
@@ -256,6 +265,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
         date: schedule?.date || booking?.date || jo.serviceDate || '-',
         truck: jo.truck && jo.truck !== '-' ? jo.truck : getVehicleLabel(schedule),
         driver: driverLabel !== '-' ? driverLabel : jo.team || '-',
+        reassignment: getCrewConflicts(jo).length > 0 ? 'Required' : '-',
         amount: toNumber(toNumber(jo.totalAmount) > 0 ? jo.totalAmount : booking?.amount ?? jo.totalAmount),
         payment: isUnprocessedPaymentStatus(payment) ? '-' : payment || 'Pending',
         status: normalizeJobOrderStatus(jo.status),
@@ -284,6 +294,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
             { header: 'Date', key: 'date' },
             { header: 'Truck', key: 'truck' },
             { header: 'Driver', key: 'driver' },
+            { header: 'Reassignment', key: 'reassignment' },
             { header: 'Total amount', key: 'amount', format: 'peso' },
             { header: 'Payment', key: 'payment' },
             { header: 'Status', key: 'status' },
@@ -300,6 +311,10 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
   }
 
   async function handleDownload(jo: JobOrder) {
+    if (getCrewConflicts(jo).length > 0) {
+      toast.error('Reassign the crew in Scheduling before downloading this Job Order.');
+      return;
+    }
     try {
       const details = getJobOrderDetails(jo);
       const jobOrderNo = jo.jobOrderNo || 'Job Order';
@@ -352,6 +367,20 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
         subtitleClassName="mt-1 text-sm text-slate-500"
       />
 
+      {affectedTripCount > 0 && (
+        <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
+          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-700" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">
+              {affectedTripCount} scheduled trip(s) need reassignment.
+            </p>
+            <p className="mt-1 text-sm">
+              Approved leave or emergency leave conflicts with the assigned crew. Affected Job Orders are flagged below; resolve them in Scheduling before downloading.
+            </p>
+          </div>
+        </div>
+      )}
+
       {showKpis && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <KPICard label="Total Job Orders" value={list.counts.total} icon={ClipboardList} iconColor="#1a1f6e" variant="dashboard-compact" />
         <KPICard label="Pending" value={list.counts.pending} icon={Clock3} iconColor="#f59e0b" variant="dashboard-compact" />
@@ -402,6 +431,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
                   const schedule = getScheduleForJobOrder(jo);
                   const booking = getBookingForJobOrder(jo);
                   const driverLabel = getDriverLabel(schedule);
+                  const conflicts = getCrewConflicts(jo);
                   return (
                   <tr key={jo.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
                     <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">{jo.jobOrderNo || '—'}</td>
@@ -412,13 +442,23 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
                     <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">{driverLabel !== '-' ? driverLabel : jo.team || '-'}</td>
                     <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">{toPesoString(toNumber(jo.totalAmount) > 0 ? jo.totalAmount : booking?.amount ?? jo.totalAmount)}</td>
                     <td className="px-3 py-2">{isUnprocessedPaymentStatus(jo.paymentStatus || booking?.paymentStatus) ? '-' : <StatusBadge status={jo.paymentStatus || booking?.paymentStatus || 'Pending'} variant="job-order-payment" />}</td>
-                    <td className="px-3 py-2"><StatusBadge status={normalizeJobOrderStatus(jo.status)} variant="job-order-status" /></td>
+                    <td className="px-3 py-2">
+                      <div className="space-y-1">
+                        <StatusBadge status={normalizeJobOrderStatus(jo.status)} variant="job-order-status" />
+                        {conflicts.length > 0 && <span
+                          title={conflicts.map((conflict) => `${conflict.crewName} (${conflict.crewType === 'HELPER' ? 'Helper' : 'Driver'}) · ${conflict.serviceDate}`).join('\n')}
+                          className="block w-fit whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700"
+                        >
+                          Reassignment required
+                        </span>}
+                      </div>
+                    </td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-1">
                         <button type="button" onClick={() => setViewJobOrder(jo)} aria-label={`View job order ${jo.jobOrderNo || jo.bookingNo || ''}`} title="View" className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/20">
                           <Eye className="h-4 w-4" aria-hidden="true" />
                         </button>
-                        <button type="button" onClick={() => handleDownload(jo)} aria-label={`Download job order ${jo.jobOrderNo || jo.bookingNo || ''} as PDF`} title="Download PDF" className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/20">
+                        <button type="button" onClick={() => handleDownload(jo)} disabled={conflicts.length > 0} aria-label={`Download job order ${jo.jobOrderNo || jo.bookingNo || ''} as PDF`} title={conflicts.length > 0 ? 'Reassign crew before downloading' : 'Download PDF'} className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/20 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">
                           <Download className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
@@ -441,6 +481,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
           {viewJobOrder && (() => {
             const details = getJobOrderDetails(viewJobOrder);
             const booking = getBookingForJobOrder(viewJobOrder);
+            const conflicts = getCrewConflicts(viewJobOrder);
             const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
             return (
               <div className="bg-[#f1f4fa]">
@@ -451,6 +492,22 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
                   closeLabel="Close job order details"
                 />
                 <div className="space-y-3 p-4">
+                  {conflicts.length > 0 && <section role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 shadow-sm">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-red-800">
+                      <TriangleAlert className="h-4 w-4" aria-hidden="true" />
+                      Reassignment required
+                    </h3>
+                    <p className="mt-2 text-sm text-red-800">
+                      This Job Order still lists crew with approved leave or emergency leave on the service date. Reassign them in Scheduling before downloading or distributing the Job Order.
+                    </p>
+                    <ul className="mt-2 space-y-1 text-sm text-red-800">
+                      {conflicts.map((conflict) => (
+                        <li key={`${conflict.requestId}-${conflict.crewId}`}>
+                          {conflict.crewName} ({conflict.crewType === 'HELPER' ? 'Helper' : 'Driver'}) · {conflict.kind === 'EMERGENCY' ? 'Emergency leave' : 'Approved leave'} · {formatJobOrderDate(conflict.serviceDate)}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>}
                   <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                     <JobOrderSectionTitle>Client details</JobOrderSectionTitle>
                     <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">

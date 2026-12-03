@@ -36,8 +36,8 @@ async function openVehiclePage(page: Page) {
     const vehicle = vehicles.find(item => item.id === id);
     return route.fulfill({ status: vehicle ? 200 : 404, json: vehicle ? detailsFor(vehicle) : { message: 'Not found' } });
   });
-  await page.route('**/api/bms/config/drivers', route => route.fulfill({ json: [] }));
-  await page.route('**/api/bms/config/helpers', route => route.fulfill({ json: [] }));
+  await page.route('**/api/bms/config/drivers*', route => route.fulfill({ json: [] }));
+  await page.route('**/api/bms/config/helpers*', route => route.fulfill({ json: [] }));
   await page.getByRole('button', { name: 'Vehicle & Team Availability', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'VEHICLE & TEAM AVAILABILITY', exact: true })).toBeVisible();
   await expect(page.getByText('9 of 9 items')).toBeVisible();
@@ -80,4 +80,49 @@ test('vehicle card grid filters each status, searches crew, shows status-specifi
   await page.getByRole('button', { name: 'Go to page 2' }).click();
   await expect(cards).toHaveCount(1);
   await expect(page.getByText('1 of 9 items')).toBeVisible();
+});
+
+test('crew cards and details show weekly days and date-specific status', async ({ page }) => {
+  await openVehiclePage(page);
+  await page.route('**/api/bms/config/drivers*', route => {
+    const date = new URL(route.request().url()).searchParams.get('date');
+    return route.fulfill({ json: [{
+      id: 'driver-availability-1',
+      fullName: 'Alberto Garcia',
+      contact: '09171234567',
+      licenseType: 'Professional',
+      status: date === '2026-12-08' ? 'Available' : 'Unavailable',
+      availabilityReason: date === '2026-12-08' ? null : 'Not marked available on Monday',
+      availabilityWeekdays: {
+        MONDAY: false,
+        TUESDAY: true,
+        WEDNESDAY: true,
+        THURSDAY: true,
+        FRIDAY: true,
+        SATURDAY: false,
+        SUNDAY: false,
+      },
+      availabilityIsSet: true,
+      licenseNo: 'D123456',
+      licenseExpiry: '2027-01-01',
+    }] });
+  });
+
+  await page.getByRole('button', { name: 'Drivers', exact: true }).click();
+  await page.getByRole('button', { name: 'Service date' }).click();
+  await page.getByRole('button', { name: /December 7th, 2026/ }).click();
+  const driver = page.locator('article').filter({ hasText: 'Alberto Garcia' });
+  await expect(driver).toContainText('Unavailable');
+  await expect(driver).toContainText('Tue, Wed, Thu, Fri');
+  await expect(driver).toContainText('Not marked available on Monday');
+
+  await driver.getByRole('button', { name: 'View details for Alberto Garcia' }).click();
+  const details = page.getByRole('dialog');
+  await expect(details).toContainText('Weekly availability');
+  await expect(details).toContainText('Tue: Available');
+  await details.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: 'Service date' }).click();
+  await page.getByRole('button', { name: /December 8th, 2026/ }).click();
+  await expect(driver).toContainText('Available');
 });

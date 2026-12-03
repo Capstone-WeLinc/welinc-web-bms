@@ -1,6 +1,6 @@
 import type {Booking,Driver,Helper,Vehicle,JobOrder,ScheduleEntry} from './types';
 import {isAxiosError} from 'axios';
-export type ApiCrew=Partial<Driver & Helper> & {name?:string;licenseNumber?:string;crewStatus?:string;driverId?:string;driver_id?:string};
+export type ApiCrew=Partial<Driver & Helper> & {name?:string;licenseNumber?:string;crewStatus?:string;driverId?:string;driver_id?:string;availabilityReason?:string|null};
 export type ApiVehicle=Partial<Omit<Vehicle,'status'>> & {id:string;status?:string};
 export type ApiResources={vehicle?:ApiVehicle;assignedVehicle?:ApiVehicle;driver?:ApiCrew;assignedDriver?:ApiCrew;assignedHelpers?:ApiCrew[];helpers?:ApiCrew[];helperIds?:string[]};
 export type ApiBooking=Booking & ApiResources & {bookingStatus?:string;driver_id?:string;assignedDriverId?:string;assigned_driver?:ApiCrew;vehicle_id?:string;assignedVehicleId?:string;assigned_vehicle?:ApiVehicle;scheduledBooking?:{id?:string};permit_required?:boolean};
