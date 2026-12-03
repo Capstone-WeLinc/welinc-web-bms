@@ -40,6 +40,8 @@ export default function ProfilePage() {
   const [request, setRequest] = useState<DeletionRequest | null>(null);
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const mismatch = confirmPassword !== '' && confirmPassword !== newPassword;
   const [reason, setReason] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,9 +100,11 @@ export default function ProfilePage() {
     setBusy(true);
     setMessage('');
     try {
-      await api.patch('/auth/profile/password', { currentPassword: password, newPassword });
+      // Spec bms/0046: auth requires confirmPassword and refuses the change without it
+      await api.patch('/auth/profile/password', { currentPassword: password, newPassword, confirmPassword });
       setPassword('');
       setNewPassword('');
+      setConfirmPassword('');
       setMessage('Password updated.');
     } catch (error) {
       setMessage(errorMessage(error, 'Unable to update the password.'));
@@ -164,7 +168,8 @@ export default function ProfilePage() {
         <h2 className="text-lg font-semibold">Change password</h2>
         <label className="block text-sm">Current password<input type="password" className="mt-1 block w-full rounded border p-2" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
         <label className="block text-sm">New password<input type="password" className="mt-1 block w-full rounded border p-2" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
-        <button className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50" disabled={busy || !password || !newPassword} onClick={() => void changePassword()}>Update password</button>
+        <label className="block text-sm">Confirm new password<input type="password" className="mt-1 block w-full rounded border p-2" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} aria-invalid={mismatch} />{mismatch && <span role="alert" className="mt-1 block text-xs text-red-700">The new passwords don't match.</span>}</label>
+        <button className="rounded bg-blue-700 px-4 py-2 text-white disabled:opacity-50" disabled={busy || !password || !newPassword || !confirmPassword || mismatch} onClick={() => void changePassword()}>Update password</button>
       </section>
       {user?.role === 'Administrator' && <section className="rounded-xl border border-[#e2e8f0] bg-white p-6">
         <h2 className="mb-2 text-lg font-semibold">Sign-in activity</h2>

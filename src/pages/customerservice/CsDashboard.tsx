@@ -4,13 +4,15 @@ import { AlertCircle, CalendarDays, CalendarRange, CheckCircle2, ChevronRight, C
 import { api } from '../../lib/api';
 import { formatBookingAmount, normalizeBookingStatus } from '../../lib/booking';
 import { formatJobOrderDate } from '../../lib/documents/jobOrderDocument';
+import BookingsThisWeekChart from './BookingsThisWeekChart';
+import type { WeekBookings } from './bookingsThisWeek';
 import type { Booking } from '../../lib/types';
 import KPICard from '../../components/shared/KpiCard';
 import StatusBadge from '../../components/shared/StatusBadge';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { ActionRow, SectionCard } from '../../components/shared/DashboardSections';
 import RefreshButton from '../../components/shared/RefreshButton';
-import { isPastScheduleTime, parseScheduleTime } from '../../components/scheduling/ScheduleCalendar';
+import { isPastScheduleTime } from '../../components/scheduling/ScheduleCalendar';
 
 const BOOKINGS_PATH = '/cs/bookings';
 const APPROVALS_PATH = '/cs/my-submissions';
@@ -22,18 +24,17 @@ const VISIBLE_LATEST = 5;
 type Submission = { id: string; type: 'booking' | 'collection' | 'refund'; subtype: string | null; bookingNo: string; client: string; submittedAt: string; status: string };
 type SalesEntry = { date: string; reportStatus?: string };
 // Spec bms/0033: what the booking and completion services count for this dashboard
-type BookingFigures = { todaysBookings: Booking[]; latest: Booking[]; receivedToday: number; nextDays: number; pastDueBeforeToday: number };
+type TodayEntry = Pick<Booking, 'date' | 'status' | 'preferredTime'>;
+type BookingFigures = { todaysSchedule: TodayEntry[]; week: WeekBookings; latest: Booking[]; receivedToday: number; nextDays: number; pastDueBeforeToday: number };
 type PostServiceFigures = { toVerify: number; issues: number };
 type DashboardData = { bookings: BookingFigures; submissions: Submission[]; postService: PostServiceFigures; sales: SalesEntry[]; salesToday: string | null };
 
 const EMPTY_DATA: DashboardData = {
-  bookings: { todaysBookings: [], latest: [], receivedToday: 0, nextDays: 0, pastDueBeforeToday: 0 },
+  bookings: { todaysSchedule: [], week: { from: '', to: '', counts: [] }, latest: [], receivedToday: 0, nextDays: 0, pastDueBeforeToday: 0 },
   submissions: [], postService: { toVerify: 0, issues: 0 }, sales: [], salesToday: null,
 };
 const manilaDateKey = (value: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(value);
-const pickupValue = (booking: Booking) => booking.preferredTime || booking.time;
-const serviceDate = (booking: Booking) => String(booking.date ?? '').slice(0, 10);
-const isCancelled = (booking: Booking) => normalizeBookingStatus(booking.status) === 'Cancelled';
+const serviceDate = (booking: Pick<Booking, 'date'>) => String(booking.date ?? '').slice(0, 10);
 
 function addDays(dateKey: string, days: number) {
   const [year, month, day] = dateKey.split('-').map(Number);
@@ -98,15 +99,13 @@ export default function CsDashboard() {
   const { bookings, submissions, postService, sales, salesToday } = data;
 
   const view = useMemo(() => {
-    // The server sends today's bookings, cancelled ones left out, and counts the rest (spec bms/0033)
-    const todays = bookings.todaysBookings.filter(booking => !isCancelled(booking) && serviceDate(booking) === today);
-    // Not yet assigned a truck and team ("For Plotting") and its date or today's pickup time has passed:
-    // it leaves Today's bookings and counts as "Past Date, Not Assigned" so CS can reschedule or cancel it.
-    const isPastUnassigned = (booking: Booking) => normalizeBookingStatus(booking.status) === 'For Plotting' && isPastScheduleTime(serviceDate(booking), pickupValue(booking));
+    // The server sends today's dates, statuses and pickup times, cancelled ones left out (spec bms/0046)
+    const todays = bookings.todaysSchedule.filter(booking => serviceDate(booking) === today);
+    // Not yet assigned a truck and team ("For Plotting") and today's pickup time has passed: it leaves
+    // "Bookings Today" and counts as "Past Date, Not Assigned" so CS can reschedule or cancel it.
+    const isPastUnassigned = (booking: TodayEntry) => normalizeBookingStatus(booking.status) === 'For Plotting' && isPastScheduleTime(serviceDate(booking), booking.preferredTime);
     return {
-      todaysBookings: todays
-        .filter(booking => !isPastUnassigned(booking))
-        .sort((a, b) => (parseScheduleTime(pickupValue(a))?.minutes ?? Infinity) - (parseScheduleTime(pickupValue(b))?.minutes ?? Infinity)),
+      bookingsToday: todays.filter(booking => !isPastUnassigned(booking)).length,
       receivedToday: bookings.receivedToday,
       nextDays: bookings.nextDays,
       latest: bookings.latest.slice(0, VISIBLE_LATEST),
@@ -149,39 +148,21 @@ export default function CsDashboard() {
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KPICard label="Bookings Today" value={count(view.todaysBookings.length)} icon={CalendarDays} iconColor="#1a1f6e" variant="dashboard-compact" />
+        <KPICard label="Bookings Today" value={count(view.bookingsToday)} icon={CalendarDays} iconColor="#1a1f6e" variant="dashboard-compact" />
         <KPICard label={`Next ${UPCOMING_DAYS} Days`} value={count(view.nextDays)} icon={CalendarRange} iconColor="#0ea5e9" variant="dashboard-compact" />
         <KPICard label="Received Today" value={count(view.receivedToday)} icon={Inbox} iconColor="#8b5cf6" variant="dashboard-compact" />
         <KPICard label="Sales Today" value={loading ? '-' : salesToday ?? '-'} icon={Wallet} iconColor="#10b981" variant="dashboard-compact" />
       </div>
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)] xl:grid-rows-[auto_1fr]">
-        <SectionCard title="Today's Bookings">
+        {/* Spec bms/0046: active service bookings for each day of the current Manila week */}
+        <div className="min-w-0">
           {loading ? (
-            <p className="py-12 text-center text-sm text-slate-400">Loading...</p>
-          ) : view.todaysBookings.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <CalendarDays className="mb-2 h-6 w-6 text-slate-400" aria-hidden="true" />
-              <p className="text-sm text-slate-600">No bookings scheduled today.</p>
-            </div>
+            <p className="flex min-h-64 items-center justify-center border border-slate-200 bg-white text-sm text-slate-400">Loading bookings...</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {view.todaysBookings.map(booking => (
-                <li key={booking.id} className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[76px_minmax(0,1fr)_minmax(0,0.7fr)_auto]">
-                  <span className="text-[15px] font-semibold tabular-nums text-[#1a1f6e]">{parseScheduleTime(pickupValue(booking))?.label ?? 'No time'}</span>
-                  <span className="min-w-0">
-                    <span className="block break-words text-[15px] font-medium text-slate-900">{booking.client || 'Client unavailable'}</span>
-                    <span className="block text-sm tabular-nums text-slate-600">{booking.bookingNo || booking.bookingId}</span>
-                  </span>
-                  <span className="col-start-2 min-w-0 break-words text-sm tabular-nums text-slate-900 sm:col-start-auto">{booking.contact || 'No contact number'}</span>
-                  <span className="col-start-2 sm:col-start-auto sm:justify-self-end">
-                    <StatusBadge status={normalizeBookingStatus(booking.status)} size="xs" variant="outline" />
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <BookingsThisWeekChart week={bookings.week} />
           )}
-        </SectionCard>
+        </div>
 
         <div className="order-last min-w-0 overflow-hidden rounded-none border border-slate-200 bg-white shadow-sm xl:order-none">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
