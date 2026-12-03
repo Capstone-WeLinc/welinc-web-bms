@@ -9,7 +9,7 @@ export default function BookingsThisWeekChart({ week }: { week: WeekBookings }) 
 
   return (
     <section className="overflow-hidden rounded-none border border-slate-200 bg-white px-5 pb-3 pt-4 shadow-sm" aria-labelledby="bookings-this-week-title" data-testid="bookings-this-week-chart">
-      <h2 id="bookings-this-week-title" className="font-sans text-left text-base font-bold tracking-wider text-[#0b0f4a]">BOOKINGS THIS WEEK</h2>
+      <h2 id="bookings-this-week-title" className="font-sans text-left text-base font-bold tracking-wider text-[#0b0f4a]">Booking this week</h2>
       <div className="mt-2 h-[230px] w-full" role="img" aria-label={ariaLabel}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ top: 22, right: 16, bottom: 0, left: 4 }}>

@@ -47,7 +47,7 @@ test('CS weekly bookings graph uses a left-aligned Inter title and fits desktop 
   await mockCustomerServiceApi(page);
   await page.goto('/cs/dashboard', { waitUntil: 'domcontentloaded' });
 
-  const title = page.getByRole('heading', { name: 'BOOKINGS THIS WEEK' });
+  const title = page.getByRole('heading', { name: 'Booking this week' });
   const chart = page.getByTestId('bookings-this-week-chart');
   await expect(title).toBeVisible();
   await expect(chart.locator('svg').first()).toBeVisible();
