@@ -54,6 +54,8 @@ test('CS weekly bookings graph uses a left-aligned Inter title and fits desktop 
   await expect(chart).toHaveAttribute('aria-labelledby', 'bookings-this-week-title');
   await expect(chart.locator('[role="img"]')).toHaveAttribute('aria-label', /MON: 2 bookings; TUE: 3 bookings; WED: 9 bookings/);
   await expect(title).toHaveCSS('text-align', 'left');
+  await expect(title).toHaveCSS('font-size', '16px');
+  await expect(title).toHaveCSS('font-weight', '400');
   expect(await title.evaluate(element => getComputedStyle(element).fontFamily)).toContain('Inter');
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
