@@ -48,15 +48,22 @@ test('CS weekly bookings graph uses a left-aligned Inter title and fits desktop 
   await page.goto('/cs/dashboard', { waitUntil: 'domcontentloaded' });
 
   const title = page.getByRole('heading', { name: 'Booking this week' });
+  const actionRequiredTitle = page.getByRole('heading', { name: 'Action Required', exact: true });
   const chart = page.getByTestId('bookings-this-week-chart');
   await expect(title).toBeVisible();
   await expect(chart.locator('svg').first()).toBeVisible();
   await expect(chart).toHaveAttribute('aria-labelledby', 'bookings-this-week-title');
   await expect(chart.locator('[role="img"]')).toHaveAttribute('aria-label', /MON: 2 bookings; TUE: 3 bookings; WED: 9 bookings/);
-  await expect(title).toHaveCSS('text-align', 'left');
-  await expect(title).toHaveCSS('font-size', '16px');
-  await expect(title).toHaveCSS('font-weight', '400');
-  expect(await title.evaluate(element => getComputedStyle(element).fontFamily)).toContain('Inter');
+  const titleTypography = await title.evaluate(element => {
+    const style = getComputedStyle(element);
+    return { fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight, lineHeight: style.lineHeight, color: style.color, textAlign: style.textAlign };
+  });
+  const actionTypography = await actionRequiredTitle.evaluate(element => {
+    const style = getComputedStyle(element);
+    return { fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight, lineHeight: style.lineHeight, color: style.color, textAlign: style.textAlign };
+  });
+  expect(titleTypography).toEqual(actionTypography);
+  expect(titleTypography.fontFamily).toContain('Inter');
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     await page.setViewportSize(viewport);
