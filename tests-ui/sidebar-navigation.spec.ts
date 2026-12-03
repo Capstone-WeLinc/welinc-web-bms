@@ -25,6 +25,10 @@ test('desktop sidebar changes width by click, not hover, and opens a selected se
   const spacer = page.locator('[data-sidebar-spacer]');
   await expect(sidebar).toHaveCSS('width', '240px');
   await expect(spacer).toHaveCSS('width', '240px');
+  await expect(sidebar.locator('[data-sidebar-branding]')).toHaveCSS('gap', '10px');
+  await expect(sidebar.getByRole('img', { name: 'WeLinc Logistics' })).toHaveCSS('width', '36px');
+  await expect(sidebar.getByText('WeLinc Logistics', { exact: true }).first()).toHaveCSS('font-size', '16px');
+  await expect(sidebar.getByText('Booking Management (BMS)', { exact: true })).toHaveCSS('font-size', '12px');
 
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await expect(sidebar).toHaveCSS('width', '64px');

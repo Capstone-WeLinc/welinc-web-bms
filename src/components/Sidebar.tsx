@@ -17,7 +17,7 @@ const isItemActive = (itemPath: string, pathname: string) =>
 const asideClasses = (collapsed: boolean) =>
   `fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/[0.08] bg-[#0f1445] text-white transition-[width] duration-300 ease-out motion-reduce:transition-none ${collapsed ? 'w-16' : 'w-60'}`;
 const headerClasses = (collapsed: boolean) =>
-  `flex h-16 shrink-0 items-center border-b border-white/[0.08] px-3 ${collapsed ? 'justify-center' : 'gap-2.5'}`;
+  `shrink-0 pt-3 ${collapsed ? 'px-2' : 'px-3'}`;
 const navClasses =
   'flex min-h-0 flex-1 flex-col space-y-2.5 overflow-y-auto overflow-x-hidden px-2 py-3 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/10 hover:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar]:w-1.5';
 const footerClasses = 'flex min-h-14 shrink-0 items-center border-t border-white/[0.08] bg-black/15 px-3 py-2.5';
@@ -233,19 +233,25 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       <aside data-sidebar aria-label="BMS navigation" className={asideClasses(isSidebarCollapsed)}>
         <div className={headerClasses(isSidebarCollapsed)}>
-          <span
-            role="img"
-            aria-label="WeLinc Logistics"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e8b800] text-sm font-bold text-[#0f1445]"
+          <div
+            data-sidebar-branding
+            className={`flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 ${isSidebarCollapsed ? 'justify-center px-0' : ''}`}
           >
-            W
-          </span>
-          {!isSidebarCollapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold leading-5 text-white">WeLinc Logistics</p>
-              <p className="mt-0.5 truncate text-[10px] font-medium leading-3 text-white/55">Booking Management (BMS)</p>
-            </div>
-          )}
+            <span
+              role="img"
+              aria-label="WeLinc Logistics"
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e8b800] text-sm font-bold text-[#0f1445]"
+            >
+              W
+            </span>
+            {!isSidebarCollapsed && (
+              <div className="flex min-w-0 flex-1 flex-col">
+                <p className="truncate text-base font-bold leading-[1.4] text-white">WeLinc Logistics</p>
+                <p className="truncate text-xs font-normal leading-[1.4] text-white/[0.72]">Booking Management (BMS)</p>
+              </div>
+            )}
+          </div>
+          <hr aria-hidden="true" className="mx-0.5 mt-3.5 border-white/[0.08]" />
         </div>
 
         <nav className={navClasses}>
