@@ -15,6 +15,7 @@ import {
   Wallet,
   Diamond,
   Calculator,
+  History,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../lib/api';
@@ -121,6 +122,8 @@ function formatFilterDate(dateValue: string) {
 
 type MonthTotals = Omit<YearlyMonthlyRow, 'monthName' | 'monthNumber' | 'entries'>;
 type SalesYear = { months: Array<MonthTotals & { month: string }>; total: MonthTotals };
+type SubmittedDailyReport = { id: string; date: string; version: number; submittedAt: string; submittedBy: string; summary: Record<string, string | number>; transactionCount: number };
+type SubmittedDailyReportDetail = SubmittedDailyReport & { items: DailySalesEntry[] };
 
 /** Spec bms/0043: the dates a period covers; the server sends only the sales dated in it. */
 function periodRange(period: PeriodType, dateValue: string) {
@@ -165,8 +168,30 @@ export default function AdminSalesReport() {
   const [rowsPerPage, setRowsPerPage] = useState(8);
   const [viewEntry, setViewEntry] = useState<DailySalesEntry | null>(null);
   const [viewMonth, setViewMonth] = useState<YearlyMonthlyRow | null>(null);
+  const [reportsOpen, setReportsOpen] = useState(false);
+  const [submittedReports, setSubmittedReports] = useState<SubmittedDailyReport[]>([]);
+  const [selectedReport, setSelectedReport] = useState<SubmittedDailyReportDetail | null>(null);
+  const [reportsLoading, setReportsLoading] = useState(false);
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
   const monthPickerRef = useRef<HTMLDivElement>(null);
+
+  async function openSubmittedReports() {
+    setReportsOpen(true);
+    setReportsLoading(true);
+    try {
+      const { data } = await api.get<SubmittedDailyReport[]>('/daily-sales/reports');
+      setSubmittedReports(Array.isArray(data) ? data : []);
+    } catch { toast.error('Unable to load submitted Daily Sales Reports.'); }
+    finally { setReportsLoading(false); }
+  }
+
+  async function openSubmittedReport(report: SubmittedDailyReport) {
+    try {
+      const { data } = await api.get<SubmittedDailyReportDetail>(`/daily-sales/reports/${encodeURIComponent(report.date)}?version=${report.version}`);
+      setSelectedReport(data);
+      setReportsOpen(false);
+    } catch { toast.error('Unable to load this submitted report.'); }
+  }
 
   useEffect(() => {
     if (!monthPickerOpen) return;
@@ -454,6 +479,7 @@ export default function AdminSalesReport() {
         title="SALES REPORT"
         subtitle={<>Aggregate view of submitted sales <span className="font-medium text-[#d4a72c]">reports across periods.</span></>}
         subtitleClassName="mt-1 text-sm text-slate-500"
+        action={<button type="button" onClick={() => void openSubmittedReports()} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"><History className="h-4 w-4" />Submitted Daily Reports</button>}
       />
 
       {/* Period Filter Bar */}
@@ -958,6 +984,53 @@ export default function AdminSalesReport() {
 
       {/* View Individual Entry Details Modal Dialog */}
       <SalesReportDetailsDialog entry={viewEntry} onClose={() => setViewEntry(null)} />
+
+      <Dialog open={reportsOpen} onOpenChange={setReportsOpen}>
+        <DialogContent hideCloseButton className="max-w-2xl gap-0 overflow-hidden border-0 bg-transparent p-0 shadow-xl sm:rounded-2xl">
+          <div className="overflow-hidden rounded-2xl bg-white">
+            <ModalHeader title="Submitted Daily Sales Reports" subtitle="REPORT HISTORY" closeLabel="Close submitted reports" />
+            <div className="max-h-[70vh] space-y-2 overflow-y-auto bg-[#f1f4fa] p-4">
+              {reportsLoading ? <p className="py-8 text-center text-sm text-slate-500">Loading reports...</p>
+                : submittedReports.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No Daily Sales Reports have been submitted.</p>
+                  : submittedReports.map((report) => <button key={report.id} type="button" onClick={() => void openSubmittedReport(report)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-[#1a1f6e]/40">
+                    <span><span className="block font-semibold text-slate-900">{report.date} · Version {report.version}</span><span className="mt-1 block text-xs text-slate-500">Submitted {new Date(report.submittedAt).toLocaleString()} · {report.transactionCount} transactions · By {report.submittedBy}</span></span>
+                    <Eye className="h-4 w-4 shrink-0 text-slate-500" />
+                  </button>)}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!selectedReport} onOpenChange={(open) => { if (!open) setSelectedReport(null); }}>
+        <DialogContent hideCloseButton className="max-w-5xl gap-0 overflow-hidden border-0 bg-transparent p-0 shadow-xl sm:rounded-2xl">
+          {selectedReport && <div className="overflow-hidden rounded-2xl bg-white">
+            <ModalHeader title={`Daily Sales Report · ${selectedReport.date}`} subtitle={`VERSION ${selectedReport.version} · SUBMITTED ${new Date(selectedReport.submittedAt).toLocaleString()}`} closeLabel="Close report details" />
+            <div className="max-h-[75vh] space-y-4 overflow-y-auto bg-[#f1f4fa] p-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  ['Transactions', selectedReport.transactionCount], ['In-House', selectedReport.summary.totalInHouse ?? 0],
+                  ['Subcontracted', selectedReport.summary.totalSubcontracted ?? 0], ['Cash', selectedReport.summary.totalCash ?? 0],
+                  ['BDO', selectedReport.summary.totalBdo ?? 0], ['GCash', selectedReport.summary.totalGcash ?? 0],
+                  ['Xendit', selectedReport.summary.totalXendit ?? 0], ['Total Sales', selectedReport.summary.totalSales ?? 0],
+                ].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 font-semibold text-slate-900">{typeof value === 'number' ? (label === 'Transactions' || label === 'In-House' || label === 'Subcontracted' ? String(value) : formatMonthlySummaryMoney(value)) : formatMonthlySummaryMoney(value)}</p></div>)}
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                <table className="min-w-[900px] w-full text-sm">
+                  <thead className="bg-[#1a1f6e] text-white"><tr>{['Date','Client','Booking','Booking amount','Add-ons','Total','Cash','BDO','GCash','Xendit','Paid on','Invoice','Action'].map((label) => <th key={label} className="px-3 py-2 text-left text-xs uppercase">{label}</th>)}</tr></thead>
+                  <tbody className="divide-y divide-slate-100">{selectedReport.items.map((item) => <tr key={item.id}>
+                    <td className="px-3 py-2">{item.date}</td><td className="px-3 py-2">{item.clientName}</td><td className="px-3 py-2">{item.bookingNo || item.bookingId}</td>
+                    <td className="px-3 py-2">{item.bookingAmount ? formatMonthlySummaryMoney(item.bookingAmount) : '—'}</td><td className="px-3 py-2">{item.addOnAmount ? formatMonthlySummaryMoney(item.addOnAmount) : '—'}</td><td className="px-3 py-2">{formatMonthlySummaryMoney(item.amount || item.totalDailySales)}</td><td className="px-3 py-2">{formatMonthlySummaryMoney(item.cashPayment)}</td>
+                    <td className="px-3 py-2">{formatMonthlySummaryMoney(item.bdoPayment)}</td><td className="px-3 py-2">{formatMonthlySummaryMoney(item.gcashPayment)}</td>
+                    <td className="px-3 py-2">{formatMonthlySummaryMoney(item.xenditPayment)}</td><td className="px-3 py-2">{item.dateOfPayment || '—'}</td><td className="px-3 py-2">{item.traceNo || '—'}</td>
+                    <td className="px-3 py-2"><button type="button" onClick={() => setViewEntry(item)} aria-label={`View ${item.bookingNo} transaction details`} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><Eye className="h-4 w-4" /></button></td>
+                  </tr>)}</tbody>
+                </table>
+              </div>
+              <p className="text-xs text-slate-500">Submitted by {selectedReport.submittedBy}. This saved report is a versioned snapshot.</p>
+            </div>
+          </div>}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

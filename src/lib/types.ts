@@ -251,6 +251,9 @@ export interface ScheduleEntry {
 
 export interface DailySalesEntry {
   id: string;
+  sourceType?: 'collection' | 'post-service';
+  bookingAmount?: string;
+  addOnAmount?: string;
   date: string;
   garage: string;
   type: 'Inhouse' | 'Subcon';

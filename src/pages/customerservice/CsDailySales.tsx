@@ -16,7 +16,6 @@ import {
   Download,
   RotateCcw,
   Send,
-  CreditCard,
 } from 'lucide-react';
 import { exportReportPdf } from '../../lib/documents/reportExport';
 import { useApp } from '../../contexts/AppContext';
@@ -42,23 +41,8 @@ interface DailySalesSummary {
   totalSales: string;
 }
 
-type DraftRow = {
-  bookingUuid: string; bookingId: string; bookingNo: string; clientName: string; service: string;
-  completedOn: string; amount: number; method: string | null; reference: string;
-};
-type AwaitingRow = {
-  id: string; bookingId: string; bookingNo: string; clientName: string;
-  amount: number; method: string; reference: string; submittedOn: string;
-};
-type Worklist = { ready: DraftRow[]; awaiting: AwaitingRow[] };
-
-const METHODS = ['Cash', 'BDO', 'GCash', 'Xendit'] as const;
-
 /** One table row: a draft to submit, a collection awaiting Admin approval, or a verified sale. */
-type TableRow =
-  | { kind: 'ready'; key: string; date: string; clientName: string; bookingNo: string; amount: number; method: string | null; reference: string; draft: DraftRow }
-  | { kind: 'awaiting'; key: string; date: string; clientName: string; bookingNo: string; amount: number; method: string; reference: string }
-  | { kind: 'verified'; key: string; entry: DailySalesEntry };
+type TableRow = { kind: 'verified'; key: string; entry: DailySalesEntry };
 
 const peso = (value: number) => `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -132,8 +116,7 @@ export default function CsDailySales() {
   const [rowsPerPage, setRowsPerPage] = useState(8);
   const [viewEntry, setViewEntry] = useState<DailySalesEntry | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [worklist, setWorklist] = useState<Worklist>({ ready: [], awaiting: [] });
-  const [methodChoices, setMethodChoices] = useState<Record<string, string>>({});
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [refundEntry, setRefundEntry] = useState<DailySalesEntry | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
@@ -161,12 +144,10 @@ export default function CsDailySales() {
 
     Promise.all([
       api.get<DailySalesSummary>(`/daily-sales/summary?date=${today}&completedOnly=true`),
-      api.get<Worklist>('/daily-sales/drafts'),
     ])
-      .then(([summaryRes, worklistRes]) => {
+      .then(([summaryRes]) => {
         if (mounted) {
           setSummary(summaryRes.data ?? null);
-          setWorklist({ ready: worklistRes.data?.ready ?? [], awaiting: worklistRes.data?.awaiting ?? [] });
           setSalesToken((value) => value + 1);
         }
       })
@@ -176,7 +157,6 @@ export default function CsDailySales() {
           setEntries([]);
           setSalesTotal(0);
           setSummary(null);
-          setWorklist({ ready: [], awaiting: [] });
           setLoading(false);
         }
       });
@@ -187,53 +167,27 @@ export default function CsDailySales() {
     };
   }, [today, refreshToken]);
 
-  const methodFor = (draft: DraftRow) => methodChoices[draft.bookingUuid] || draft.method;
-  const readyToSubmit = worklist.ready.filter((draft) => methodFor(draft));
-
-  /** Sends every Daily Sales draft to Collection Approval in one step. */
-  async function submitForApproval() {
-    if (!worklist.ready.length) {
-      toast.error('There are no records to submit.');
-      return;
-    }
-    if (!readyToSubmit.length) {
-      toast.error('Choose a payment method for the records first.', { description: 'Use the row menu to set the method.' });
+  /** Submit an immutable snapshot of every sale for the reporting date. */
+  async function submitDailyReport() {
+    if (!salesTotal) {
+      toast.error('There are no sales transactions to submit.');
       return;
     }
     setSubmitting(true);
     try {
-      const { data } = await api.post<{ submitted: number; skipped: Array<{ bookingNo: string; reason: string }> }>(
-        '/daily-sales/submit-collections',
-        { items: worklist.ready.map((draft) => ({ bookingUuid: draft.bookingUuid, method: methodFor(draft) ?? undefined })) },
-      );
-      if (data.submitted) toast.success(`${data.submitted} ${data.submitted === 1 ? 'record was' : 'records were'} submitted for collection approval.`);
-      if (data.skipped?.length) {
-        toast.warning(`${data.skipped.length} ${data.skipped.length === 1 ? 'record was' : 'records were'} not submitted`, {
-          description: data.skipped.slice(0, 3).map((item) => `${item.bookingNo}: ${item.reason}`).join(' · '),
-        });
-      }
-      setMethodChoices({});
+      const { data } = await api.post<{ version: number; total: number }>(`/daily-sales/submit?date=${encodeURIComponent(today)}`);
+      toast.success(`Daily Sales Report submitted (version ${data.version}).`, { description: `${data.total} transactions sent to Admin for review.` });
+      setConfirmSubmit(false);
       setRefreshToken((value) => value + 1);
     } catch (error: unknown) {
-      console.error('Failed to submit records for collection approval', error);
-      toast.error(apiProblem(error).message || 'Failed to submit records for collection approval.');
+      console.error('Failed to submit Daily Sales Report', error);
+      toast.error(apiProblem(error).message || 'Failed to submit Daily Sales Report.');
     } finally {
       setSubmitting(false);
     }
   }
 
-  // The worklist (records to submit, then those awaiting approval) comes first, then the verified sales
-  const workRows = useMemo<TableRow[]>(() => [
-    ...worklist.ready.map((draft): TableRow => ({
-      kind: 'ready', key: `ready-${draft.bookingUuid}`, date: draft.completedOn, clientName: draft.clientName,
-      bookingNo: draft.bookingNo, amount: draft.amount, method: methodChoices[draft.bookingUuid] || draft.method,
-      reference: draft.reference, draft,
-    })),
-    ...worklist.awaiting.map((item): TableRow => ({
-      kind: 'awaiting', key: `awaiting-${item.id}`, date: item.submittedOn, clientName: item.clientName,
-      bookingNo: item.bookingNo, amount: item.amount, method: item.method, reference: item.reference,
-    })),
-  ], [worklist, methodChoices]);
+  const workRows = useMemo<TableRow[]>(() => [], []);
 
   const totalRows = workRows.length + salesTotal;
   const totalPages = Math.max(1, Math.ceil(totalRows / rowsPerPage));
@@ -267,7 +221,7 @@ export default function CsDailySales() {
     // Spec bms/0043: the report covers every recorded sale, so it loads them only when asked for
     let entries: DailySalesEntry[];
     try {
-      entries = (await api.get<DailySalesEntry[]>('/daily-sales?completedOnly=true')).data ?? [];
+      entries = (await api.get<DailySalesEntry[]>(`/daily-sales/range?from=${today}&to=${today}&completedOnly=true`)).data ?? [];
     } catch {
       toast.error('Failed to load daily sales reports');
       return;
@@ -355,15 +309,15 @@ export default function CsDailySales() {
       <PageHeader
         icon={FileText}
         title="DAILY SALES REPORT"
-        subtitle={<>Create and manage daily sales <span className="font-medium text-[#d4a72c]">reports and collections</span>.</>}
+        subtitle={<>Review finalized sales and submit the complete daily report to Admin.</>}
         subtitleClassName="mt-1 text-sm text-slate-500"
         action={<div className="flex flex-row gap-2">
           <button
             type="button"
-            onClick={submitForApproval}
-            disabled={loading || submitting || worklist.ready.length === 0}
-            title={submitting ? 'Submitting...' : worklist.ready.length === 0 ? 'No records to submit' : `Submit ${worklist.ready.length} ${worklist.ready.length === 1 ? 'record' : 'records'} for collection approval`}
-            aria-label={submitting ? 'Submitting records for collection approval' : 'Submit records for collection approval'}
+            onClick={() => setConfirmSubmit(true)}
+            disabled={loading || submitting || salesTotal === 0}
+            title={submitting ? 'Submitting report...' : salesTotal === 0 ? 'No sales transactions to submit' : 'Submit Daily Sales Report'}
+            aria-label={submitting ? 'Submitting Daily Sales Report' : 'Submit Daily Sales Report'}
             className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#1a1f6e] text-white transition-colors hover:bg-[#151b4f] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Send className="h-5 w-5" aria-hidden="true" />
@@ -437,46 +391,11 @@ export default function CsDailySales() {
               ) : paginatedRows.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="px-3 py-12 text-center text-slate-400">
-                    No daily sales records yet. Verified Post-Service records will appear here.
+                    No sales transactions yet. Finalized Post-Service records will appear here.
                   </td>
                 </tr>
               ) : (
                 paginatedRows.map((row) => {
-                  const cell = 'px-4 py-2.5 text-slate-900 dark:text-slate-300 whitespace-nowrap';
-                  if (row.kind !== 'verified') {
-                    const methodCell = (name: string) => <td key={name} className={cell}>{row.method === name ? peso(row.amount) : '-'}</td>;
-                    return (
-                      <tr key={row.key} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                        <td className={cell}>{row.date}</td>
-                        <td className="px-3 py-2">
-                          <p className="font-semibold text-slate-900 dark:text-white">{row.clientName}</p>
-                          <p className="text-sm text-slate-500 dark:text-slate-400">{row.bookingNo || '-'}</p>
-                        </td>
-                        <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">{peso(row.amount)}</td>
-                        {METHODS.map(methodCell)}
-                        <td className={cell}>{row.kind === 'ready' && !row.method ? <span className="text-amber-700">Method needed</span> : '-'}</td>
-                        <td className={cell}>{row.reference}</td>
-                        <td className="px-3 py-2">
-                          {row.kind === 'ready' ? (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button type="button" aria-label={`Actions for ${row.bookingNo}`} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                                  <MoreVertical className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                {METHODS.map((name) => (
-                                  <DropdownMenuItem key={name} onClick={() => setMethodChoices((current) => ({ ...current, [row.draft.bookingUuid]: name }))}>
-                                    <CreditCard className="mr-2 h-4 w-4" />Paid by {name}{row.method === name ? ' ✓' : ''}
-                                  </DropdownMenuItem>
-                                ))}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          ) : <span className="px-2 text-slate-400">-</span>}
-                        </td>
-                      </tr>
-                    );
-                  }
                   const entry = row.entry;
                   return (
                   <tr
@@ -526,7 +445,7 @@ export default function CsDailySales() {
                             <Eye className="w-4 h-4 mr-2" />
                             View
                           </DropdownMenuItem>
-                          {toNumber(entry.amount) > 0 && <DropdownMenuItem onClick={() => { setRefundEntry(entry); setRefundAmount(String(toNumber(entry.amount))); setRefundReason(''); }}>
+                          {entry.sourceType !== 'post-service' && toNumber(entry.amount) > 0 && <DropdownMenuItem onClick={() => { setRefundEntry(entry); setRefundAmount(String(toNumber(entry.amount))); setRefundReason(''); }}>
                             <RotateCcw className="mr-2 h-4 w-4" />Request refund
                           </DropdownMenuItem>}
                         </DropdownMenuContent>
@@ -544,6 +463,25 @@ export default function CsDailySales() {
         <TablePagination page={safePage} totalPages={totalPages} totalItems={totalRows} pageSize={rowsPerPage} onPageChange={setCurrentPage} onPageSizeChange={size => { setRowsPerPage(size); setCurrentPage(1); }} />
       </div>
 
+      {confirmSubmit && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !submitting) setConfirmSubmit(false); }}>
+        <div role="dialog" aria-modal="true" aria-labelledby="submit-daily-report-title" className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <ModalHeader plain titleId="submit-daily-report-title" title="Submit Daily Sales Report?" subtitle={today} onClose={() => setConfirmSubmit(false)} closeDisabled={submitting} closeLabel="Close report confirmation" />
+          <div className="space-y-3 p-4">
+            <p className="text-sm text-slate-600">This submits the complete report for the date, including every finalized sale and all transaction rows, not only the rows visible on this page.</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {[
+                ['Transactions', salesTotal], ['Total In-House', summary?.totalInHouse ?? 0], ['Total Subcontracted', summary?.totalSubcontracted ?? 0],
+                ['Total Cash', summary?.totalCash ?? peso(0)], ['Total BDO', summary?.totalBdo ?? peso(0)], ['Total GCash', summary?.totalGcash ?? peso(0)],
+                ['Total Xendit', summary?.totalXendit ?? peso(0)], ['Total Sales', summary?.totalSales ?? peso(0)],
+              ].map(([label, value]) => <div key={String(label)} className="rounded-lg bg-slate-50 px-3 py-2"><p className="text-xs text-slate-500">{label}</p><p className="mt-0.5 font-semibold text-slate-900">{value}</p></div>)}
+            </div>
+          </div>
+          <footer className="flex justify-end gap-2 border-t border-slate-200 px-4 py-3">
+            <button type="button" disabled={submitting} onClick={() => setConfirmSubmit(false)} className="h-10 rounded-lg border border-slate-300 px-4 text-sm text-slate-700">Cancel</button>
+            <button type="button" disabled={submitting} onClick={() => void submitDailyReport()} className="h-10 rounded-lg bg-[#030848] px-4 text-sm font-medium text-white disabled:opacity-50">{submitting ? 'Submitting...' : 'Submit Report'}</button>
+          </footer>
+        </div>
+      </div>}
       <ViewDialog entry={viewEntry} open={!!viewEntry} onClose={() => setViewEntry(null)} />
       {refundEntry && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !refundSaving) setRefundEntry(null); }}>
         <form onSubmit={requestRefund} role="dialog" aria-modal="true" aria-labelledby="refund-request-title" className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-[#f1f4fa] shadow-2xl">
