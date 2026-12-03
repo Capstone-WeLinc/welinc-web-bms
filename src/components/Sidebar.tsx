@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { getNavItems } from '../lib/auth';
 import type { NavItem, NavSection } from '../lib/auth';
 import Navbar from './Navbar';
@@ -15,7 +15,7 @@ const isItemActive = (itemPath: string, pathname: string) =>
   itemPath !== '#' && (pathname === itemPath || pathname.startsWith(itemPath + '/'));
 
 const asideClasses = (collapsed: boolean) =>
-  `fixed inset-y-0 left-0 z-40 hidden flex-col overflow-hidden border-r border-white/[0.08] bg-[#0f1445] text-white transition-[width] duration-300 ease-out motion-reduce:transition-none md:flex ${collapsed ? 'w-16' : 'w-60'}`;
+  `fixed inset-y-0 left-0 z-40 flex flex-col overflow-hidden border-r border-white/[0.08] bg-[#0f1445] text-white transition-[width] duration-300 ease-out motion-reduce:transition-none ${collapsed ? 'w-16' : 'w-60'}`;
 const headerClasses = (collapsed: boolean) =>
   `flex h-16 shrink-0 items-center border-b border-white/[0.08] px-3 ${collapsed ? 'justify-center' : 'gap-2.5'}`;
 const navClasses =
@@ -132,9 +132,23 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const { user, sidebarCollapsed, toggleSidebar } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [isNarrowViewport, setIsNarrowViewport] = useState(() => window.matchMedia('(max-width: 767px)').matches);
+  const [narrowSidebarExpanded, setNarrowSidebarExpanded] = useState(false);
 
   const navEntries = useMemo(() => getNavItems(user?.role ?? null), [user?.role]);
+  const isSidebarCollapsed = isNarrowViewport ? !narrowSidebarExpanded : sidebarCollapsed;
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
+    const updateViewport = () => setIsNarrowViewport(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener('change', updateViewport);
+    return () => mediaQuery.removeEventListener('change', updateViewport);
+  }, []);
+
+  useEffect(() => {
+    if (isNarrowViewport) setNarrowSidebarExpanded(false);
+  }, [isNarrowViewport]);
 
   const findActiveSection = useCallback(
     (pathname: string) =>
@@ -158,26 +172,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   const handleNavClick = (path: string) => {
     if (path === '#') return;
-    setMobileOpen(false);
     if (/^https?:\/\//.test(path)) {
       window.open(path, '_blank', 'noopener,noreferrer');
       return;
     }
     navigate(path);
   };
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
-
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileOpen(false);
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [mobileOpen]);
 
   const renderNavigation = (collapsed: boolean) => {
     let sectionCount = 0;
@@ -207,7 +207,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             onToggle={() => setExpandedSection((current) => (current === entry.label ? null : entry.label))}
             onExpand={() => {
               setExpandedSection(entry.label);
-              if (collapsed) toggleSidebar();
+              if (!collapsed) return;
+              if (isNarrowViewport) setNarrowSidebarExpanded(true);
+              else toggleSidebar();
             }}
             onItemClick={handleNavClick}
           />
@@ -216,16 +218,21 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const toggleSidebarView = () => {
+    if (isNarrowViewport) setNarrowSidebarExpanded((expanded) => !expanded);
+    else toggleSidebar();
+  };
+
   return (
     <div className="flex h-screen min-w-0 overflow-x-hidden bg-slate-100 dark:bg-slate-900">
       <div
         aria-hidden="true"
         data-sidebar-spacer
-        className={`hidden shrink-0 transition-[width] duration-300 ease-out motion-reduce:transition-none md:block ${sidebarCollapsed ? 'w-16' : 'w-60'}`}
+        className={`shrink-0 transition-[width] duration-300 ease-out motion-reduce:transition-none ${isSidebarCollapsed ? 'w-16' : 'w-60'}`}
       />
 
-      <aside data-sidebar aria-label="BMS navigation" className={asideClasses(sidebarCollapsed)}>
-        <div className={headerClasses(sidebarCollapsed)}>
+      <aside data-sidebar aria-label="BMS navigation" className={asideClasses(isSidebarCollapsed)}>
+        <div className={headerClasses(isSidebarCollapsed)}>
           <span
             role="img"
             aria-label="WeLinc Logistics"
@@ -233,7 +240,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           >
             W
           </span>
-          {!sidebarCollapsed && (
+          {!isSidebarCollapsed && (
             <div className="min-w-0">
               <p className="truncate text-sm font-bold leading-5 text-white">WeLinc Logistics</p>
               <p className="mt-0.5 truncate text-[10px] font-medium leading-3 text-white/55">Booking Management (BMS)</p>
@@ -242,11 +249,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className={navClasses}>
-          {renderNavigation(sidebarCollapsed)}
+          {renderNavigation(isSidebarCollapsed)}
         </nav>
 
-        <div className={`${footerClasses} ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between'}`}>
-          {!sidebarCollapsed && (
+        <div className={`${footerClasses} ${isSidebarCollapsed ? 'justify-center px-2' : 'justify-between'}`}>
+          {!isSidebarCollapsed && (
             <span className="flex min-w-0 flex-1 items-center gap-2.5">
               <span aria-hidden="true" className="flex size-[26px] shrink-0 items-center justify-center rounded-md bg-white/[0.12]">
                 <LogoMark className="h-2.5 text-[#e8b800]" />
@@ -256,13 +263,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           )}
           <button
             type="button"
-            onClick={toggleSidebar}
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-expanded={!sidebarCollapsed}
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={toggleSidebarView}
+            aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!isSidebarCollapsed}
+            title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             className="flex size-8 shrink-0 items-center justify-center rounded-lg text-white/[0.72] outline-none transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-white/70"
           >
-            {sidebarCollapsed ? (
+            {isSidebarCollapsed ? (
               <PanelLeftOpen aria-hidden="true" className="size-[18px]" />
             ) : (
               <PanelLeftClose aria-hidden="true" className="size-[18px]" />
@@ -271,47 +278,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden" role="presentation">
-          <button
-            type="button"
-            aria-label="Close navigation"
-            onClick={() => setMobileOpen(false)}
-            className="absolute inset-0 bg-slate-950/40"
-          />
-          <aside role="dialog" aria-modal="true" aria-label="BMS navigation" className="absolute inset-y-0 left-0 flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden border-r border-white/[0.08] bg-[#0f1445] text-white shadow-2xl">
-            <div className={headerClasses(false)}>
-              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e8b800] text-sm font-bold text-[#0f1445]">W</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold leading-5 text-white">WeLinc Logistics</p>
-                <p className="mt-0.5 truncate text-[10px] font-medium leading-3 text-white/55">Booking Management (BMS)</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close menu"
-                onClick={() => setMobileOpen(false)}
-                className="flex size-10 shrink-0 items-center justify-center rounded-lg text-white outline-none hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-white/70"
-              >
-                <X aria-hidden="true" className="size-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              <nav aria-label="Main" className="flex min-h-full flex-col space-y-2.5 px-2 py-3">
-                {renderNavigation(false)}
-              </nav>
-            </div>
-            <div className={`${footerClasses} justify-start gap-2.5`}>
-              <span aria-hidden="true" className="flex size-[26px] shrink-0 items-center justify-center rounded-md bg-white/[0.12]">
-                <LogoMark className="h-2.5 text-[#e8b800]" />
-              </span>
-              <span className="truncate text-[13px] font-semibold leading-[1.45] text-white/[0.72]">WeLinc Logistics</span>
-            </div>
-          </aside>
-        </div>
-      )}
-
       <div className="relative flex min-w-0 flex-1 flex-col overflow-auto">
-        <Navbar onMenuClick={() => setMobileOpen(true)} />
+        <Navbar />
         <div className="flex-1 p-6">
           {children}
         </div>

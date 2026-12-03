@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ChevronRight, Menu } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContext';
 import { getNavItems, getRoleDashboard, getRoleProfile } from '../lib/auth';
@@ -33,7 +33,7 @@ function breadcrumbForPath(pathname: string, entries: NavEntry[], profilePath: s
   return { group: 'BMS', label: label || 'Dashboard' };
 }
 
-export default function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
+export default function Navbar() {
   const { pathname } = useLocation();
   const { user } = useApp();
   const sessionUser = useAuthStore((s) => s.user);
@@ -43,14 +43,6 @@ export default function Navbar({ onMenuClick }: { onMenuClick?: () => void }) {
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-4 sm:px-6 lg:px-8 dark:border-slate-800 dark:bg-slate-900">
-      <button
-        type="button"
-        aria-label="Open menu"
-        onClick={onMenuClick}
-        className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-700 outline-none transition-colors hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30 md:hidden dark:text-slate-200 dark:hover:bg-slate-800"
-      >
-        <Menu aria-hidden="true" className="size-5" />
-      </button>
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
         <ol className="flex items-center gap-1.5 text-sm">
           <li className="text-slate-500 dark:text-slate-400">{group}</li>

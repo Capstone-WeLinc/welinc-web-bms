@@ -48,36 +48,26 @@ test('desktop sidebar changes width by click, not hover, and opens a selected se
   await expect(page.getByRole('button', { name: 'Administration menu' })).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('mobile menu opens as a sheet and closes on Escape, backdrop, and navigation', async ({ page }) => {
+test('mobile viewport keeps the sidebar rail available without a menu sheet', async ({ page }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/admin/crew', { waitUntil: 'domcontentloaded' });
 
-  await expect(page.locator('[data-sidebar]')).toBeHidden();
-  await expect(page.locator('[data-sidebar-spacer]')).toBeHidden();
-  const menuButton = page.getByRole('button', { name: 'Open menu' });
-  await expect(menuButton).toBeVisible();
-  await menuButton.click();
+  const sidebar = page.locator('[data-sidebar]');
+  const spacer = page.locator('[data-sidebar-spacer]');
+  await expect(sidebar).toBeVisible();
+  await expect(sidebar).toHaveCSS('width', '64px');
+  await expect(spacer).toHaveCSS('width', '64px');
+  await expect(page.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
 
-  let sheet = page.getByRole('dialog', { name: 'BMS navigation' });
-  await expect(sheet).toBeVisible();
-  await expect(sheet.getByText('WeLinc Logistics', { exact: true }).first()).toBeVisible();
-  await expect(sheet.getByText('Booking Management (BMS)', { exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await expect(sidebar).toHaveCSS('width', '240px');
+  await expect(spacer).toHaveCSS('width', '240px');
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(sidebar).toHaveCSS('width', '64px');
+  await page.getByRole('button', { name: 'Administration menu' }).click();
+  await expect(sidebar).toHaveCSS('width', '240px');
 
-  await menuButton.click();
-  await page.getByRole('button', { name: 'Close menu' }).click();
-  await expect(sheet).toBeHidden();
-
-  await menuButton.click();
-  await page.getByRole('button', { name: 'Close navigation' }).click({ position: { x: 365, y: 400 } });
-  await expect(sheet).toBeHidden();
-
-  await menuButton.click();
-  sheet = page.getByRole('dialog', { name: 'BMS navigation' });
-  await expect(sheet.getByRole('button', { name: 'Dashboard', exact: true })).toBeVisible();
-  await sheet.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/dashboard$/);
-  await expect(sheet).toBeHidden();
 });
