@@ -19,7 +19,7 @@ export default function ApprovalPanel({ item, detail, loading, busy, onClose, on
   const [error, setError] = useState('');
   const canDecide = canDecideStatus(item.status);
   const emergency = item.type === 'crew' && item.subtype === 'emergency';
-  const approveText = item.type === 'collection' ? 'Verify' : emergency ? 'Confirm' : 'Approve';
+  const approveText = emergency ? 'Confirm' : 'Approve';
 
   return <aside aria-label={`${item.bookingNo} details`} className="fixed inset-y-0 right-0 z-[90] flex w-full max-w-[400px] flex-col border-l border-slate-200 bg-white shadow-2xl xl:absolute xl:inset-0 xl:z-auto xl:w-auto xl:max-w-none xl:rounded-xl xl:border xl:shadow-sm">
     <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">

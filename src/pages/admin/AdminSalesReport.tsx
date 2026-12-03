@@ -137,7 +137,7 @@ function periodRange(period: PeriodType, dateValue: string) {
 }
 
 async function loadSalesRange(from: string, to: string): Promise<DailySalesEntry[]> {
-  const res = await api.get<DailySalesEntry[]>(`/daily-sales/range?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+  const res = await api.get<DailySalesEntry[]>(`/daily-sales/range?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&submittedOnly=true`);
   if (!Array.isArray(res.data)) throw new Error('Invalid sales report response');
   return res.data;
 }

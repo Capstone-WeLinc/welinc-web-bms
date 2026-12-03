@@ -200,7 +200,7 @@ export default function CsDailySales() {
     if (!salesToken) return;
     let mounted = true;
     const limit = rowsPerPage >= Number.MAX_SAFE_INTEGER ? 'all' : String(Math.max(1, salesLimit));
-    api.get<{ items: DailySalesEntry[]; total: number }>(`/daily-sales/page?completedOnly=true&offset=${salesOffset}&limit=${limit}`)
+    api.get<{ items: DailySalesEntry[]; total: number }>(`/daily-sales/page?date=${encodeURIComponent(today)}&completedOnly=true&offset=${salesOffset}&limit=${limit}`)
       .then(({ data }) => {
         if (!mounted) return;
         setEntries(salesLimit > 0 ? data.items ?? [] : []);

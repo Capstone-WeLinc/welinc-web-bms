@@ -1,6 +1,6 @@
-import { CalendarClock, CalendarX2, FileCheck2, RotateCcw, Siren, UserRoundMinus, Wallet, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CalendarX2, FileCheck2, RotateCcw, Siren, UserRoundMinus, type LucideIcon } from 'lucide-react';
 
-export type ItemType = 'booking' | 'collection' | 'refund' | 'crew';
+export type ItemType = 'booking' | 'refund' | 'crew';
 export type ApprovalItem = {
   id: string; type: ItemType; subtype: string | null; bookingId?: string;
   bookingNo: string; client: string; summary: string; amount: number | null;
@@ -37,7 +37,7 @@ export const shortDetails = (item: ApprovalItem) => {
 };
 
 export const typeText = (item: ApprovalItem) => item.type === 'booking' ? (subtypeLabel(item.subtype) || 'Booking request')
-  : item.type === 'collection' ? 'Collection' : item.type === 'refund' ? 'Refund'
+  : item.type === 'refund' ? 'Refund'
     : item.subtype === 'emergency' ? 'Emergency' : 'Crew leave';
 
 /** Icon and colours for each kind of request, used by the row icon, the type pill and the panel. */
@@ -49,7 +49,6 @@ export function requestStyle(item: ApprovalItem): { icon: LucideIcon; tile: stri
         ? { icon: CalendarClock, tile: 'bg-indigo-50 text-indigo-600', pill: 'bg-indigo-100 text-indigo-800' }
         : { icon: FileCheck2, tile: 'bg-indigo-50 text-indigo-600', pill: 'bg-indigo-100 text-indigo-800' };
   }
-  if (item.type === 'collection') return { icon: Wallet, tile: 'bg-emerald-50 text-emerald-600', pill: 'bg-emerald-100 text-emerald-800' };
   if (item.type === 'refund') return { icon: RotateCcw, tile: 'bg-rose-50 text-rose-600', pill: 'bg-rose-100 text-rose-800' };
   return item.subtype === 'emergency'
     ? { icon: Siren, tile: 'bg-red-50 text-red-600', pill: 'bg-red-100 text-red-800' }

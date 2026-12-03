@@ -21,7 +21,7 @@ const DAILY_SALES_PATH = '/cs/daily-sales';
 const UPCOMING_DAYS = 7;
 const VISIBLE_LATEST = 5;
 
-type Submission = { id: string; type: 'booking' | 'collection' | 'refund'; subtype: string | null; bookingNo: string; client: string; submittedAt: string; status: string };
+type Submission = { id: string; type: 'booking' | 'refund'; subtype: string | null; bookingNo: string; client: string; submittedAt: string; status: string };
 type SalesEntry = { date: string; reportStatus?: string };
 // Spec bms/0033: what the booking and completion services count for this dashboard
 type TodayEntry = Pick<Booking, 'date' | 'status' | 'preferredTime'>;
@@ -42,7 +42,6 @@ function addDays(dateKey: string, days: number) {
 }
 
 function requestLabel(item: Submission) {
-  if (item.type === 'collection') return 'Collection';
   if (item.type === 'refund') return 'Refund';
   if (item.subtype === 'reschedule') return 'Reschedule';
   if (item.subtype === 'cancel') return 'Cancellation';

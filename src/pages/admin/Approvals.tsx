@@ -16,8 +16,8 @@ import {
 } from '../../components/approvals/approvalUtils';
 
 type ApprovalCounts = {
-  total: number; booking: number; collection: number; refund: number; crew: number; emergency: number; overdue: number;
-  oldestAt: string | null; collectionAmount: number; refundAmount: number;
+  total: number; booking: number; refund: number; crew: number; emergency: number; overdue: number;
+  oldestAt: string | null; refundAmount: number;
 };
 type PageResult = { items: ApprovalItem[]; total: number; page: number; limit: number };
 type FilterType = 'all' | ItemType;
@@ -29,12 +29,11 @@ const DECISION_OPTIONS: { value: Decision; label: string }[] = [
 const APPROVAL_FILTER_OPTIONS: { value: FilterType; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'booking', label: 'Bookings' },
-  { value: 'collection', label: 'Collections' },
   { value: 'refund', label: 'Refunds' },
   { value: 'crew', label: 'Crew leave' },
 ];
 
-const ZERO_COUNTS: ApprovalCounts = { total: 0, booking: 0, collection: 0, refund: 0, crew: 0, emergency: 0, overdue: 0, oldestAt: null, collectionAmount: 0, refundAmount: 0 };
+const ZERO_COUNTS: ApprovalCounts = { total: 0, booking: 0, refund: 0, crew: 0, emergency: 0, overdue: 0, oldestAt: null, refundAmount: 0 };
 const itemKey = (item: ApprovalItem) => `${item.type}-${item.id}`;
 
 function SummaryCard({ label, value, tone, icon: Icon, onClick }: { label: string; value: string | number; tone: string; icon: typeof Clock3; onClick: () => void }) {
@@ -127,7 +126,6 @@ export default function Approvals() {
   const cards = useMemo(() => [
     { key: 'all', label: 'Pending', value: counts.total, tone: 'bg-orange-50 text-orange-600', icon: Clock3 },
     { key: 'booking', label: 'Reschedules & cancellations', value: counts.booking, tone: 'bg-indigo-50 text-indigo-700', icon: FileCheck2 },
-    { key: 'collection', label: 'Collections to verify', value: counts.collection, tone: 'bg-blue-50 text-blue-700', icon: CheckCheck },
     { key: 'refund', label: 'Refund requests', value: counts.refund, tone: 'bg-red-50 text-red-700', icon: Coins },
     { key: 'crew', label: 'Leave Request', value: counts.crew, tone: 'bg-purple-50 text-purple-700', icon: UserRoundMinus },
   ], [counts]);
@@ -210,7 +208,7 @@ export default function Approvals() {
       {tab('waiting', 'Needs action', Clock3)}
       {tab('history', 'History', History)}
     </div>
-    <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-5 lg:gap-3 2xl:gap-4">{cards.map(({ key, ...card }) => <SummaryCard key={key} {...card} onClick={() => showWaiting(key)} />)}</div>
+    <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3 2xl:gap-4">{cards.map(({ key, ...card }) => <SummaryCard key={key} {...card} onClick={() => showWaiting(key)} />)}</div>
 
     {/* The table and, when a request is open, its side panel (as in the design). */}
     <div className="flex items-start gap-4">

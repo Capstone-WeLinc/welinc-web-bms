@@ -112,14 +112,6 @@ function RequestRows({ item, detail }: { item: ApprovalItem; detail: Detail }) {
       {reason && <DetailRow label="Reason">{reason}</DetailRow>}
     </>;
   }
-  if (item.type === 'collection') {
-    return <>
-      <DetailRow label="Client">{item.client}</DetailRow>
-      {item.amount !== null && <DetailRow label="Amount">{peso.format(item.amount)}</DetailRow>}
-      <DetailRow label="Method">{text(detail.method)}</DetailRow>
-      <DetailRow label="Reference">{text(detail.reference)}</DetailRow>
-    </>;
-  }
   if (item.type === 'refund') {
     const collection = record(detail.collection);
     return <>

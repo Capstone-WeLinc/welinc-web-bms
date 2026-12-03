@@ -39,8 +39,8 @@ const displayAddress = (value: unknown) => {
 };
 const approvedStatuses = ['Approved', 'Verified', 'Refunded'];
 const pendingStatuses = ['Pending', 'Requested'];
-const typeLabel = (item: Submission) => item.type === 'booking' ? `Booking - ${item.subtype ?? 'request'}` : item.type === 'collection' ? 'Collection' : 'Refund';
-const typeText = (item: Submission) => item.type === 'booking' ? `Booking · ${({ reschedule: 'Reschedule', cancel: 'Cancellation' } as Record<string, string>)[item.subtype ?? ''] ?? 'Request'}` : item.type === 'collection' ? 'Collection' : 'Refund';
+const typeLabel = (item: Submission) => item.type === 'booking' ? `Booking - ${item.subtype ?? 'request'}` : 'Refund';
+const typeText = (item: Submission) => item.type === 'booking' ? `Booking · ${({ reschedule: 'Reschedule', cancel: 'Cancellation' } as Record<string, string>)[item.subtype ?? ''] ?? 'Request'}` : 'Refund';
 /**
  * A plain phrase saying what was asked, readable at a glance. Reasons and references stay in the
  * detail popup (and show on hover).
@@ -48,7 +48,6 @@ const typeText = (item: Submission) => item.type === 'booking' ? `Booking · ${(
 const shortDetails = (item: Submission) => {
   if (item.type === 'booking' && item.subtype === 'reschedule') return item.requestedDate ? `Move to ${dateOnly(item.requestedDate)}` : 'Move to a new date';
   if (item.type === 'booking' && item.subtype === 'cancel') return 'Cancel the booking';
-  if (item.type === 'collection') return item.method ? `Paid via ${item.method}` : 'Payment received';
   if (item.type === 'refund') return 'Return money to client';
   return item.summary;
 };
@@ -60,7 +59,6 @@ const decisionText = (item: Submission) => {
   if (item.status === 'Rejected') return item.decisionReason || 'Changes requested';
   if (item.status === 'Withdrawn') return 'Withdrawn by you';
   if (!approvedStatuses.includes(item.status)) return item.decisionReason || '—';
-  if (item.type === 'collection') return 'Payment verified';
   if (item.type === 'refund') return item.status === 'Refunded' ? 'Money returned to client' : 'Approved – finishing up';
   if (item.subtype === 'cancel') return 'Booking cancelled';
   return item.requestedDate ? `Booking moved to ${dateOnly(item.requestedDate)}` : 'Booking moved';
@@ -117,8 +115,6 @@ function SubmissionDialog({ item, onClose, onAction, busy }: { item: Submission;
       .then(({ data }) => {
         if (!mounted) return;
         setDetail(data);
-        if (typeof data.method === 'string') setMethod(data.method);
-        if (typeof data.reference === 'string') setReference(data.reference);
         if (data.amount !== undefined) setAmount(String(data.amount));
         if (typeof data.reason === 'string') setReason(data.reason);
       }).catch(() => { if (mounted) toast.error('Unable to load submission details.'); })
@@ -128,9 +124,8 @@ function SubmissionDialog({ item, onClose, onAction, busy }: { item: Submission;
 
   const submitResubmit = () => {
     setError('');
-    if (item.type === 'collection' && (!amount || !method || !reference.trim())) { setError('Enter the amount, payment method, and reference.'); return; }
     if (item.type === 'refund' && (!amount || !reason.trim())) { setError('Enter the refund amount and reason.'); return; }
-    onAction('resubmit', { amount, method, reference: reference.trim(), reason: reason.trim() });
+    onAction('resubmit', { amount, reason: reason.trim() });
   };
 
   return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
@@ -174,7 +169,8 @@ export default function MySubmissions() {
     setError(false);
     try {
       const { data } = await api.get<Submission[]>('/approvals/mine');
-      const next = data ?? [];
+      // Collections are recorded when Post-Service is finalized, not submitted for Admin approval.
+      const next = (data ?? []).filter(item => item.type !== 'collection');
       const previous = previousStatuses.current;
       if (previous) next.forEach(item => {
         const old = previous.get(`${item.type}:${item.id}`);
@@ -223,7 +219,7 @@ export default function MySubmissions() {
   const counts: Record<Filter, number> = { All: items.length, Pending: items.filter(item => pendingStatuses.includes(item.status)).length, Approved: items.filter(item => approvedStatuses.includes(item.status)).length, Rejected: items.filter(item => item.status === 'Rejected').length };
 
   return <div className="space-y-5">
-    <PageHeader icon={ClipboardCheck} title="FOR APPROVALS" subtitle={<>Track reschedule and cancellation requests, collections, and <span className="font-medium text-[#d4a72c]">refund decisions.</span></>} subtitleClassName="mt-1 text-sm text-slate-500" />
+    <PageHeader icon={ClipboardCheck} title="FOR APPROVALS" subtitle={<>Track reschedule and cancellation requests, and <span className="font-medium text-[#d4a72c]">refund decisions.</span></>} subtitleClassName="mt-1 text-sm text-slate-500" />
     <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">{([
       { status: 'Pending', value: counts.Pending, icon: Clock3, color: '#f59e0b' },
       { status: 'Approved', value: counts.Approved, icon: CheckCircle2, color: '#10b981' },
