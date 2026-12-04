@@ -78,8 +78,8 @@ function needsReschedule(entry: ScheduleEntry) {
 
 const SINGLE_ACTION_CLASS = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30';
 
-type ScheduleStatusFilter = 'All' | 'Assigned' | 'Unassigned' | 'Needs reschedule';
-const STATUS_FILTER_OPTIONS = ['All', 'Assigned', 'Unassigned', 'Needs reschedule'] as const;
+type ScheduleStatusFilter = 'All' | 'Assigned' | 'Unassigned' | 'Needs Reschedule' | 'Needs reschedule';
+const STATUS_FILTER_OPTIONS = ['All', 'Assigned', 'Unassigned', 'Needs Reschedule', 'Needs reschedule'] as const;
 
 function mapBookingToSchedule(booking: Booking): ScheduleEntry {
   const bookingData = booking as ApiBooking;
@@ -196,9 +196,10 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const filtered = schedules.filter(s => {
     const matchSearch = s.client.toLowerCase().includes(search.toLowerCase()) ||
       (s.bookingNo ?? '').toLowerCase().includes(search.toLowerCase());
-    // Rows badged "Needs reschedule" only show under that filter, not under "Unassigned".
+    // Keep persisted Flow A statuses separate from the existing overdue-unassigned label.
     const matchStatus = statusFilter === 'All' ? true
-      : statusFilter === 'Needs reschedule' ? needsReschedule(s)
+      : statusFilter === 'Needs Reschedule' ? s.bookingStatus === 'Needs Reschedule'
+        : statusFilter === 'Needs reschedule' ? needsReschedule(s)
         : statusFilter === 'Unassigned' ? s.status === 'Unassigned' && !needsReschedule(s)
           : s.status === statusFilter;
     return matchSearch && matchStatus;
@@ -650,7 +651,9 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                         {s.deliveryType ? <DeliveryTypeBadge type={s.deliveryType} /> : <span className="text-sm text-slate-500">-</span>}
                       </td>
                       <td className="px-3 py-2 align-middle">
-                        <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} />
+                        {s.bookingStatus === 'Needs Reschedule' ? (
+                          <span title="This assigned booking is affected by truck availability. Customer Service needs to reschedule it." className="inline-flex items-center whitespace-nowrap rounded-full border border-rose-400 bg-rose-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-rose-700">Needs Reschedule</span>
+                        ) : <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} />}
                         {conflicts.length > 0 && (
                           <span title={conflictMessagesForSchedule(s).join('\n')} className="mt-1 block w-fit whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
                             Reassignment required

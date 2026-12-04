@@ -31,6 +31,7 @@ export type BookingStatus =
   | 'Confirmed'
   | 'Scheduled'
   | 'Assigned'
+  | 'Needs Reschedule'
   | 'For Verification'
   | 'Rescheduled'
   | 'Completed'

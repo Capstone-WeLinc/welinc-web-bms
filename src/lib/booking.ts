@@ -69,7 +69,7 @@ export function remainingBalance(total: string | number | null | undefined, down
 
 /** Booking counts by shown status, in the report's order, from the stored statuses (Reports and the CS dashboard). */
 export function statusDistribution(counts: { status: string; count: number }[]) {
-  const labels = ['For Plotting', 'For Verification', 'Assigned', 'Rescheduled', 'Completed', 'Cancelled'];
+  const labels = ['For Plotting', 'For Verification', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
   const map = new Map(labels.map((label) => [label, 0]));
   counts.forEach(({ status, count }) => {
     const name = normalizeBookingStatus(status) || 'Unknown';
