@@ -4,7 +4,7 @@ import { mockCors, refreshAnswer } from './session-fixture';
 const bookingId = 'booking-flow-a-1';
 const reason = 'Truck TEST-001 is under repair in VMMS.';
 const bookingRows = [
-  { id: bookingId, bookingNo: 'BN-FLOW-A', client: 'Flow A Test Client', service: 'Delivery', date: '2026-12-10', amount: 1250, status: 'Assigned', deliveryAddress: 'Test address' },
+  { id: bookingId, bookingNo: 'BN-FLOW-A', client: 'Flow A Test Client', service: 'Delivery', date: '2026-12-10', amount: 1250, status: 'Needs Reschedule', deliveryAddress: 'Test address' },
   { id: 'booking-flow-a-2', bookingNo: 'BN-FLOW-A-SAFE', client: 'Unaffected Client', service: 'Delivery', date: '2026-12-11', amount: 900, status: 'Assigned', deliveryAddress: 'Safe address' },
 ];
 const impact = {
@@ -41,14 +41,23 @@ async function mockApi(page: Page, role = 'ADMIN', vehicleStatus = () => 'AVAILA
       return route.fulfill({ headers: cors, json: { sessionExpiresAt: refreshAnswer.sessionExpiresAt } });
     }
     if (path === '/bms/approvals/counts') return route.fulfill({ headers: cors, json: { total: 0 } });
+    if (path.endsWith('/scheduling')) {
+      return route.fulfill({ headers: cors, json: [{
+        id: bookingId, bookingId, bookingNo: 'BN-FLOW-A', bookingStatus: 'Needs Reschedule',
+        client: 'Flow A Test Client', date: '2026-12-10', time: '08:00', origin: 'Test pickup', destination: 'Test delivery',
+        vehicleId: 'vehicle-flow-a-1', driverId: 'driver-flow-a-1', helperIds: [], status: 'Assigned',
+      }] });
+    }
     if (path === '/bms/booking/page') {
+      const status = url.searchParams.get('status') ?? 'All';
+      const items = status === 'All' ? bookingRows : bookingRows.filter((booking) => booking.status === status);
       return route.fulfill({
         headers: cors,
         json: {
-          items: bookingRows,
-          total: bookingRows.length,
+          items,
+          total: items.length,
           page: Number(url.searchParams.get('page') ?? 1),
-          counts: { forPlotting: 0, assigned: 2, forVerification: 0, rescheduled: 0, completed: 0, cancelled: 0 },
+          counts: { forPlotting: 0, assigned: 1, forVerification: 0, needsReschedule: 1, rescheduled: 0, completed: 0, cancelled: 0 },
         },
       });
     }
@@ -66,7 +75,7 @@ async function mockApi(page: Page, role = 'ADMIN', vehicleStatus = () => 'AVAILA
             truck: 'TEST-001',
             team: 'Test Driver',
             totalAmount: '1250',
-            status: 'DISTRIBUTED',
+            status: 'PENDING',
             booking: bookingRows[0],
           }],
           total: 1,
@@ -157,27 +166,45 @@ test('availability polling refreshes status and preserves the selected page and 
   expect(vehicleQueries).toHaveLength(requestsOffVehicleTab);
 });
 
-test('admin booking rows show only their matching VMMS impact', async ({ page }) => {
+test('admin booking rows show the persisted Needs Reschedule status', async ({ page }) => {
   await mockApi(page);
   await page.goto('/admin/booking', { waitUntil: 'domcontentloaded' });
   const affectedAdminRow = page.locator('tr').filter({ hasText: 'BN-FLOW-A' });
   const safeAdminRow = page.locator('tr').filter({ hasText: 'BN-FLOW-A-SAFE' });
-  await expect(affectedAdminRow.getByText('Needs update', { exact: true })).toHaveAttribute('title', reason);
-  await expect(safeAdminRow.getByText('Needs update', { exact: true })).toHaveCount(0);
+  await expect(affectedAdminRow.getByText('Needs Reschedule', { exact: true })).toBeVisible();
+  await expect(safeAdminRow.getByText('Needs Reschedule', { exact: true })).toHaveCount(0);
 });
 
-test('customer-service booking rows show only their matching VMMS impact', async ({ page }) => {
+test('customer-service booking rows show the persisted Needs Reschedule status', async ({ page }) => {
   await mockApi(page, 'CUSTOMER_SUPPORT');
   await page.goto('/cs/bookings', { waitUntil: 'domcontentloaded' });
   const affectedCsRow = page.locator('tr').filter({ hasText: 'BN-FLOW-A' });
   const safeCsRow = page.locator('tr').filter({ hasText: 'BN-FLOW-A-SAFE' });
-  await expect(affectedCsRow.getByText('Needs update', { exact: true })).toHaveAttribute('title', reason);
-  await expect(safeCsRow.getByText('Needs update', { exact: true })).toHaveCount(0);
+  await expect(affectedCsRow.getByText('Needs Reschedule', { exact: true })).toBeVisible();
+  await expect(safeCsRow.getByText('Needs Reschedule', { exact: true })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Filter by status' }).click();
+  await page.getByRole('option', { name: 'Needs Reschedule', exact: true }).click();
+  await expect(safeCsRow).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /BN-FLOW-A Flow A Test Client/ })).toBeVisible();
 });
 
-test('Operations Job Order row shows the linked booking impact reason', async ({ page }) => {
+test('Operations Scheduling shows and filters Needs Reschedule without treating it as Unassigned', async ({ page }) => {
+  await mockApi(page, 'OPERATIONS');
+  await page.goto('/operations/scheduling', { waitUntil: 'domcontentloaded' });
+  const row = page.locator('tr').filter({ hasText: 'BN-FLOW-A' });
+  await expect(row.getByText('Needs Reschedule', { exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Filter by status' }).click();
+  await page.getByRole('option', { name: 'Needs Reschedule', exact: true }).click();
+  await expect(row).toBeVisible();
+  await page.getByRole('combobox', { name: 'Filter by status' }).click();
+  await page.getByRole('option', { name: 'Unassigned', exact: true }).click();
+  await expect(page.getByText('No schedules found', { exact: true })).toBeVisible();
+});
+
+test('Operations Job Order row shows Pending and the linked booking reschedule status', async ({ page }) => {
   await mockApi(page, 'OPERATIONS');
   await page.goto('/operations/job-order', { waitUntil: 'domcontentloaded' });
   const row = page.locator('tr').filter({ hasText: 'JO-FLOW-A' });
-  await expect(row.getByText('Needs update', { exact: true })).toHaveAttribute('title', reason);
+  await expect(row.getByText('Pending', { exact: true })).toBeVisible();
+  await expect(row.getByText('Needs Reschedule', { exact: true })).toHaveAttribute('title', reason);
 });

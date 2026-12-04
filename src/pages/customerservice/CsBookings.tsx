@@ -24,11 +24,10 @@ import {
 import { api } from '../../lib/api';
 import { usePagedList } from '../../lib/paged-list';
 import { normalizeBookingStatus, formatBookingAmount, downpaymentChanged, downpaymentError, downpaymentValue } from '../../lib/booking';
-import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 
 type BookingFilter = BookingStatus | 'All';
 
-const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'For Verification', 'Assigned', 'Rescheduled', 'Completed', 'Cancelled'];
+const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'For Verification', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
 
 function getApiErrorMessage(error: unknown, fallback: string): string {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -86,11 +85,10 @@ export default function Bookings() {
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
 
-  // Spec bms/0041: one page at a time from the server, with the filters and the six status counts
-  const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; rescheduled: number; completed: number; cancelled: number }>(
-    '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, rescheduled: 0, completed: 0, cancelled: 0 },
+  // Spec bms/0041: one page at a time from the server, with filters and status counts.
+  const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; needsReschedule: number; rescheduled: number; completed: number; cancelled: number }>(
+    '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, needsReschedule: 0, rescheduled: 0, completed: 0, cancelled: 0 },
   );
-  const { impacts: vmmsImpacts, error: vmmsImpactsError } = useVmmsImpactMap(list.items.map((booking) => booking.id));
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const paginated = list.items;
@@ -99,6 +97,7 @@ export default function Bookings() {
     { label: 'For Plotting', value: list.counts.forPlotting, color: '#f59e0b', icon: CalendarDays },
     { label: 'Assigned', value: list.counts.assigned, color: '#6366f1', icon: Clock3 },
     { label: 'For Verification', value: list.counts.forVerification, color: '#8b5cf6', icon: ShieldCheck },
+    { label: 'Needs Reschedule', value: list.counts.needsReschedule, color: '#e11d48', icon: CalendarDays },
     { label: 'Rescheduled', value: list.counts.rescheduled, color: '#06b6d4', icon: CalendarDays },
     { label: 'Completed', value: list.counts.completed, color: '#10b981', icon: CheckCircle },
     { label: 'Cancelled', value: list.counts.cancelled, color: '#94a3b8', icon: XCircle },
@@ -311,7 +310,6 @@ export default function Bookings() {
         </div>}
       />
 
-      {vmmsImpactsError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">VMMS impact flags could not be refreshed. Reload the page before relying on booking status.</p>}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
         {kpis.map(({ label, value, color, icon: Icon }) => (
@@ -358,7 +356,6 @@ export default function Bookings() {
                   <td className="w-px whitespace-nowrap px-3 py-2 pr-6 align-middle">
                     <div className="flex flex-col items-start gap-1">
                       <span className="whitespace-nowrap text-sm font-medium tabular-nums text-slate-900">{b.bookingNo ?? '-'}</span>
-                      {vmmsImpacts[b.id] && <span title={vmmsImpacts[b.id].reason} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Needs update</span>}
                     </div>
                   </td>
                   <td className="px-3 py-2 align-middle">
