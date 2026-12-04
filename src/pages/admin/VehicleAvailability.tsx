@@ -1,3 +1,4 @@
+import { RepairPanel } from '../../components/shared/Repairs';
 import type { ApiCrew } from '../../lib/api-shapes';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import PageHeader from '../../components/pageheader/Pageheader';
@@ -848,6 +849,12 @@ function VehicleDetails({ vehicle, onClose }: { vehicle: VehicleAvailabilityReco
                   <span>Not assigned right now. This vehicle is free for new bookings.</span>
                 </div>
               </section>}
+
+              {/* Spec bms/0057: the repair VRMS is running on this truck */}
+              <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+                <VehicleModalSectionTitle>Repair</VehicleModalSectionTitle>
+                <div className="mt-3"><RepairPanel vehicleId={details.id} /></div>
+              </section>
 
               <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <div className="flex items-center justify-between gap-2">

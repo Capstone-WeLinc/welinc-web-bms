@@ -1,3 +1,5 @@
+import { RepairFlag } from '../../components/shared/Repairs';
+import { useAffectedRepairs } from '../../lib/repairs';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import ModalHeader from '../../components/ui/ModalHeader';
@@ -91,6 +93,7 @@ export default function Bookings() {
   );
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
+  const { repairs } = useAffectedRepairs();
   const paginated = list.items;
 
   const kpis = [
@@ -367,6 +370,7 @@ export default function Bookings() {
                   <td className="w-px whitespace-nowrap px-3 py-2 align-middle text-right text-sm font-medium text-slate-900 tabular-nums">{formatBookingAmount(b.amount)}</td>
                   <td className="px-3 py-2 align-middle text-sm">
                     <StatusBadge status={normalizeBookingStatus(b.status)} size="xs" variant="outline" />
+                    <RepairFlag trip={repairs[b.id]} />
                   </td>
                   <td className="w-px whitespace-nowrap px-3 py-2 align-middle text-sm">
                     <DropdownMenu>
