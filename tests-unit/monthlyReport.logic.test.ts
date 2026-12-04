@@ -125,7 +125,7 @@ test('status counts are grouped as shown, in the report order, with unknown ones
   ]);
   assert.deepEqual(rows, [
     { name: 'For Plotting', value: 3 }, { name: 'For Verification', value: 0 }, { name: 'Assigned', value: 3 },
-    { name: 'Rescheduled', value: 0 }, { name: 'Completed', value: 5 }, { name: 'Cancelled', value: 0 }, { name: 'Zzz', value: 4 },
+    { name: 'Needs Reschedule', value: 0 }, { name: 'Rescheduled', value: 0 }, { name: 'Completed', value: 5 }, { name: 'Cancelled', value: 0 }, { name: 'Zzz', value: 4 },
   ]);
 });
 
