@@ -48,6 +48,10 @@ export interface CustomerServiceBooking extends Omit<Booking, 'version'> {
   submittedAt?: string | null;
   reportedPaymentMethod?: string | null;
   reportedAddOnPayment?: string | null;
+  reportedOdometerKm?: number | null;
+  returnedAt?: string | null;
+  returnedBy?: string | null;
+  returnReason?: string | null;
   addOnItems?: { name: string; price: number }[];
   addOnTotal?: number;
   /** Booking amount plus the record's add-ons */
@@ -56,7 +60,7 @@ export interface CustomerServiceBooking extends Omit<Booking, 'version'> {
   version?: string | null;
 }
 
-type FilterTab = 'All' | 'Pending Review' | 'Completed' | 'Issue Reported';
+type FilterTab = 'All' | 'Pending Review' | 'Returned' | 'Completed' | 'Issue Reported';
 
 function formatPostServiceDate(value?: string | null) {
   if (!value) return 'Not recorded';
@@ -71,7 +75,7 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 function Detail({ label, value, muted = false }: { label: string; value: string; muted?: boolean }) {
   return <div className="min-w-0"><p className="text-sm text-slate-600">{label}</p><p className={`mt-1 break-words text-[15px] font-medium ${muted ? 'text-slate-400' : 'text-slate-900'}`}>{value}</p></div>;
 }
-const FILTERS: FilterTab[] = ['All', 'Pending Review', 'Completed', 'Issue Reported'];
+const FILTERS: FilterTab[] = ['All', 'Pending Review', 'Returned', 'Completed', 'Issue Reported'];
 
 function getApiErrorMessage(error: unknown, fallback: string): string {
   const err = error as { response?: { data?: { message?: string } }; message?: string };
@@ -94,7 +98,7 @@ function formatDateTime(value?: string | null) {
  * (spec bms/0039). Shown only for records a driver submitted.
  */
 function DriverReport({ booking }: { booking: CustomerServiceBooking }) {
-  if (!booking.submittedAt && !booking.reportedPaymentMethod) return null;
+  if (!booking.submittedAt && !booking.reportedPaymentMethod && booking.reportedOdometerKm == null) return null;
   // Priced add-ons; a record saved before add-ons were priced only has their names
   const priced = booking.addOnItems ?? [];
   const items: { name: string; price: number | null }[] = priced.length
@@ -105,6 +109,12 @@ function DriverReport({ booking }: { booking: CustomerServiceBooking }) {
       <SectionHeading>Submitted from the mobile app</SectionHeading>
       <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
         <Detail label="Submitted" value={formatDateTime(booking.submittedAt)} muted={!booking.submittedAt} />
+        <Detail
+          label="Closing odometer"
+          value={booking.reportedOdometerKm == null ? 'Not reported' : `${booking.reportedOdometerKm.toLocaleString('en-PH', { maximumFractionDigits: 2 })} km`}
+          muted={booking.reportedOdometerKm == null}
+        />
+        {booking.returnReason ? <Detail label="Returned for correction" value={booking.returnReason} /> : null}
         <Detail label="Booked payment method" value={booking.requestedPaymentMethod || 'Not recorded'} muted={!booking.requestedPaymentMethod} />
         <Detail label="Payment method reported" value={booking.reportedPaymentMethod || 'Not reported'} muted={!booking.reportedPaymentMethod} />
         <Detail label="Add-ons payment reported" value={items.length ? booking.reportedAddOnPayment || 'Not reported' : 'No add-ons'} muted={!items.length || !booking.reportedAddOnPayment} />
@@ -187,15 +197,17 @@ function formatTimeOnly(value: string) {
 }
 
 /**
- * Spec bms/0039: the server sends the status. An issue stays "Issue Reported" after finalizing;
- * a finalized record without one is "Completed"; anything open is "Pending Review".
+ * The server sends the status. A returned submission waits on the Driver; issues remain visible,
+ * finalized work is Completed, and other open work is Pending Review.
  */
 export function getCustomerServiceStatus(booking: CustomerServiceBooking) {
+  if (booking.postServiceStatus === 'Returned') return 'Returned';
   if (booking.issueReported) return 'Issue Reported';
   return booking.postServiceStatus || 'Pending Review';
 }
 
 function statusBadgeClass(booking: CustomerServiceBooking) {
+  if (booking.postServiceStatus === 'Returned') return 'border-amber-300 bg-amber-50 text-amber-800';
   if (booking.issueReported) return 'border-red-300 bg-red-50 text-red-700';
   return booking.finalized ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-amber-300 bg-amber-50 text-amber-800';
 }
@@ -261,6 +273,8 @@ export default function CsPostService() {
   const [completionNotes, setCompletionNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmFinalize, setConfirmFinalize] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [returnReason, setReturnReason] = useState('');
   const completionNotesValidation = useMemo(() => validateCompletionText(completionNotes), [completionNotes]);
   const issueDetailsValidation = useMemo(() => validateCompletionText(issueDetails), [issueDetails]);
 
@@ -339,6 +353,8 @@ export default function CsPostService() {
 
   function openCompletion(booking: CustomerServiceBooking) {
     setSelectedBooking(booking);
+    setReturning(false);
+    setReturnReason('');
     setAdditionalMaterials(Array.isArray(booking.additionalMaterials) ? booking.additionalMaterials : []);
     const existingArrivalTime = booking.arrivalTime ? formatTimeOnly(booking.arrivalTime) : '';
     const timeParts = existingArrivalTime.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
@@ -361,9 +377,11 @@ export default function CsPostService() {
     }
   }
 
-  function closeCompletion() {
-    if (saving) return;
+  function closeCompletion(force = false) {
+    if (saving && !force) return;
     setConfirmFinalize(false);
+    setReturning(false);
+    setReturnReason('');
     setSelectedBooking(null);
   }
 
@@ -407,6 +425,8 @@ export default function CsPostService() {
       description: code === 'POST_SERVICE_FINALIZED' ? 'It can no longer be changed.' : 'Open it again to see the latest details.',
     });
     setConfirmFinalize(false);
+    setReturning(false);
+    setReturnReason('');
     setSelectedBooking(null);
     await loadBookings();
     return true;
@@ -420,8 +440,7 @@ export default function CsPostService() {
       toast.success('Post-service record saved', {
         description: `${selectedBooking.bookingNo ?? '-'} was updated. Finalize it once it is verified.`,
       });
-      setSaving(false);
-      closeCompletion();
+      closeCompletion(true);
       await loadBookings();
     } catch (error: unknown) {
       if (!(await handleConflict(error))) {
@@ -445,8 +464,7 @@ export default function CsPostService() {
       toast.success('Post-service record finalized', {
         description: `${selectedBooking.bookingNo ?? '-'} is now ${getCustomerServiceStatus(data)} and can no longer be changed.`,
       });
-      setSaving(false);
-      closeCompletion();
+      closeCompletion(true);
       await loadBookings();
     } catch (error: unknown) {
       if (!(await handleConflict(error))) {
@@ -456,6 +474,31 @@ export default function CsPostService() {
       setSaving(false);
       setConfirmFinalize(false);
     }
+  }
+
+  async function returnForCorrection() {
+    if (!selectedBooking) return;
+    const reason = returnReason.trim();
+    if (!reason) {
+      toast.error('Enter a reason for returning this record');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.post<CustomerServiceBooking>(`/post-service/${selectedBooking.bookingId ?? selectedBooking.id}/return`, {
+        version: selectedBooking.version,
+        reason,
+      });
+      toast.success('Post-service record returned to the Driver', {
+        description: 'The Driver can correct the submission and send it again.',
+      });
+      closeCompletion(true);
+      await loadBookings();
+    } catch (error: unknown) {
+      if (!(await handleConflict(error))) {
+        toast.error('Unable to return the record', { description: getApiErrorMessage(error, 'Please try again.') });
+      }
+    } finally { setSaving(false); }
   }
 
   function calculateUpdatedAmount() {
@@ -823,11 +866,45 @@ export default function CsPostService() {
                   </button>
                 </div>
               </div>
+            ) : returning ? (
+              <div className="shrink-0 border-t border-amber-200 bg-amber-50 px-4 py-3">
+                <label htmlFor="returnReason" className="mb-1.5 block text-sm font-medium text-amber-950">
+                  Reason for returning to the Driver <span className="text-red-600">*</span>
+                </label>
+                <Textarea
+                  id="returnReason"
+                  value={returnReason}
+                  onChange={(event) => setReturnReason(event.target.value)}
+                  placeholder="Explain what the Driver needs to correct."
+                  rows={2}
+                  maxLength={500}
+                  className="w-full rounded-lg border-slate-300 bg-white text-sm text-slate-900"
+                />
+                <p className="mt-1 text-xs text-amber-900">The current submission will remain unchanged; unsaved CS edits will not be saved.</p>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setReturning(false); setReturnReason(''); }}
+                    disabled={saving}
+                    className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { void returnForCorrection(); }}
+                    disabled={saving || !returnReason.trim()}
+                    className="inline-flex h-10 w-fit items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-amber-700 px-4 text-sm font-medium text-white hover:bg-amber-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {saving ? 'Returning...' : 'Return to Driver'}
+                  </button>
+                </div>
+              </div>
             ) : (
               <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
                 <button
                   type="button"
-                  onClick={closeCompletion}
+                  onClick={() => closeCompletion()}
                   className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
@@ -840,6 +917,16 @@ export default function CsPostService() {
                 >
                   {saving ? 'Saving...' : 'Save'}
                 </button>
+                {selectedBooking.submittedAt ? (
+                  <button
+                    type="button"
+                    onClick={() => setReturning(true)}
+                    disabled={saving}
+                    className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-amber-700 bg-white px-4 text-sm font-medium text-amber-800 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Return for correction
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => { if (formIsValid()) setConfirmFinalize(true); }}

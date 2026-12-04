@@ -7,7 +7,7 @@ import { api } from './api';
  * downloading every record and filtering it in the browser. `rules` picks the search rule (Admin as
  * typed, CS trimmed). Spec bms/0039: the tabs are All, Pending Review, Completed and Issue Reported.
  */
-export type PostServiceTab = 'All' | 'Pending Review' | 'Completed' | 'Issue Reported';
+export type PostServiceTab = 'All' | 'Pending Review' | 'Returned' | 'Completed' | 'Issue Reported';
 export interface PostServiceCounts { total: number; pendingReview: number; completed: number; issues: number }
 export interface PostServiceFilters { search: string; tab: PostServiceTab; dateFrom: string; dateTo: string }
 

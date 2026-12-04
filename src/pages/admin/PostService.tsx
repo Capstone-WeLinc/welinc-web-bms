@@ -28,7 +28,7 @@ import { getCustomerServiceStatus, PostServiceDetails, type CustomerServiceBooki
  */
 type BookingWithPostService = CustomerServiceBooking;
 
-const FILTERS: PostServiceTab[] = ['All', 'Pending Review', 'Completed', 'Issue Reported'];
+const FILTERS: PostServiceTab[] = ['All', 'Pending Review', 'Returned', 'Completed', 'Issue Reported'];
 
 function formatDate(value?: string | null) {
   if (!value) return '-';
