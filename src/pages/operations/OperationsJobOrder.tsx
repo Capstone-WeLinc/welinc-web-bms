@@ -1,3 +1,5 @@
+import { RepairFlag } from '../../components/shared/Repairs';
+import { useAffectedRepairs } from '../../lib/repairs';
 import type { ApiCrew, ApiVehicle, ApiSchedule, ApiJobOrder } from '../../lib/api-shapes';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import ModalHeader from '../../components/ui/ModalHeader';
@@ -147,6 +149,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
 
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
+  const { repairs } = useAffectedRepairs();
   const paginated = jobOrders;
   const affectedTripCount = new Set(crewConflicts.map((conflict) => conflict.bookingUuid)).size;
 
@@ -458,6 +461,7 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
                           Reassignment required
                         </span>}
                         {booking?.id && vmmsImpacts[booking.id] && <span title={vmmsImpacts[booking.id].reason} className="block w-fit whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-900">Needs Reschedule</span>}
+                        <RepairFlag trip={booking?.id ? repairs[booking.id] : undefined} />
                       </div>
                     </td>
                     <td className="px-3 py-2">

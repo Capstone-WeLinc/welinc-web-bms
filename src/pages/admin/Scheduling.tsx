@@ -1,3 +1,5 @@
+import { RepairFlag } from '../../components/shared/Repairs';
+import { useAffectedRepairs } from '../../lib/repairs';
 import type { ApiBooking, ApiVehicle } from '../../lib/api-shapes';
 import { apiProblem } from '../../lib/api-shapes';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
@@ -206,6 +208,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
+  const { repairs } = useAffectedRepairs();
   const paginated = filtered.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
 
   // Reset to page 1 when search or filter changes
@@ -654,6 +657,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                         {s.bookingStatus === 'Needs Reschedule' ? (
                           <span title="This assigned booking is affected by truck availability. Customer Service needs to reschedule it." className="inline-flex items-center whitespace-nowrap rounded-full border border-rose-400 bg-rose-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-rose-700">Needs Reschedule</span>
                         ) : <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} />}
+                        <RepairFlag trip={repairs[s.id]} />
                         {conflicts.length > 0 && (
                           <span title={conflictMessagesForSchedule(s).join('\n')} className="mt-1 block w-fit whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
                             Reassignment required
