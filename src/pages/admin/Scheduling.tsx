@@ -20,7 +20,8 @@ import { Dialog, DialogContent } from '../../components/ui/Dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select';
 import { Label } from '../../components/ui/Label';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/Dropdown';
-import ScheduleCalendar, { DeliveryTypeBadge, formatScheduleAddress, isPastScheduleTime, ScheduleStatusBadge, toDateKey, type ScheduleCrew } from '../../components/scheduling/ScheduleCalendar';
+import { useVmmsImpactMap } from '../../lib/vmms-impacts';
+import ScheduleCalendar, { DeliveryTypeBadge, formatScheduleAddress, needsReschedule, rescheduleReason, ScheduleStatusBadge, toDateKey, type ScheduleCrew } from '../../components/scheduling/ScheduleCalendar';
 
 
 const GARAGES = ['Manila Hub', 'QC Depot', 'Cavite Branch', 'Laguna Branch'];
@@ -56,32 +57,10 @@ function dispatchTimeOption(hour24: number, minute: number): DispatchTimeOption 
 /** Dispatch times every 15 minutes across the day. */
 const DISPATCH_TIME_OPTIONS: DispatchTimeOption[] = Array.from({ length: 96 }, (_, index) => dispatchTimeOption(Math.floor(index / 4), (index % 4) * 15));
 
-const PAST_DATE_REASON = 'The service date or pickup time has passed. Customer Service needs to reschedule this booking before it can be assigned.';
-
-/** Today in Manila, the calendar bookings are dated in. */
-function manilaToday() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-}
-
-/**
- * A booking whose service date is already behind us can't be assigned or re-assigned.
- * An unassigned booking also counts as past once today's pickup time has gone by.
- */
-function isPastDate(entry: ScheduleEntry) {
-  if (!entry.date) return false;
-  if (toDateKey(entry.date) < manilaToday()) return true;
-  return entry.status === 'Unassigned' && isPastScheduleTime(entry.date, entry.pickupTime || entry.time);
-}
-
-/** Same rule as the status badge: an unassigned booking whose date or pickup time has passed. */
-function needsReschedule(entry: ScheduleEntry) {
-  return entry.status === 'Unassigned' && isPastScheduleTime(entry.date, entry.pickupTime || entry.time);
-}
-
 const SINGLE_ACTION_CLASS = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30';
 
-type ScheduleStatusFilter = 'All' | 'Assigned' | 'Unassigned' | 'Needs Reschedule' | 'Needs reschedule';
-const STATUS_FILTER_OPTIONS = ['All', 'Assigned', 'Unassigned', 'Needs Reschedule', 'Needs reschedule'] as const;
+type ScheduleStatusFilter = 'All' | 'Assigned' | 'Unassigned' | 'Needs reschedule';
+const STATUS_FILTER_OPTIONS = ['All', 'Assigned', 'Unassigned', 'Needs reschedule'] as const;
 
 function mapBookingToSchedule(booking: Booking): ScheduleEntry {
   const bookingData = booking as ApiBooking;
@@ -198,17 +177,18 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const filtered = schedules.filter(s => {
     const matchSearch = s.client.toLowerCase().includes(search.toLowerCase()) ||
       (s.bookingNo ?? '').toLowerCase().includes(search.toLowerCase());
-    // Keep persisted Flow A statuses separate from the existing overdue-unassigned label.
     const matchStatus = statusFilter === 'All' ? true
-      : statusFilter === 'Needs Reschedule' ? s.bookingStatus === 'Needs Reschedule'
-        : statusFilter === 'Needs reschedule' ? needsReschedule(s)
-        : statusFilter === 'Unassigned' ? s.status === 'Unassigned' && !needsReschedule(s)
-          : s.status === statusFilter;
+      : statusFilter === 'Needs reschedule' ? needsReschedule(s)
+        // A past assigned booking keeps its Assigned badge; flagged ones are only under Needs reschedule.
+        : s.status === statusFilter && !needsReschedule(s);
     return matchSearch && matchStatus;
   });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
   const { repairs } = useAffectedRepairs();
+  // Spec bms/0060: the exact cause (under repair, under maintenance, retired) of each flagged booking.
+  const { impacts } = useVmmsImpactMap(schedules.filter(s => s.bookingStatus === 'Needs Reschedule').map(s => s.id).slice(0, 500));
+  const truckReasons = Object.fromEntries(Object.values(impacts).map(impact => [impact.bookingUuid, impact.reason]));
   const paginated = filtered.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
 
   // Reset to page 1 when search or filter changes
@@ -218,8 +198,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
 
   const forPlotting = schedules.filter(s => s.bookingStatus === 'For Plotting').length;
-  const assigned = schedules.filter(s => s.status === 'Assigned').length;
-  const unassigned = schedules.filter(s => s.status === 'Unassigned').length;
+  const assigned = schedules.filter(s => s.status === 'Assigned' && !needsReschedule(s)).length;
+  const unassigned = schedules.filter(s => s.status === 'Unassigned' && !needsReschedule(s)).length;
 
 
   // The dashboard's Assign button lands here with the booking to open. Clearing it stops a refresh reopening the dialog.
@@ -259,8 +239,9 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       openView(entry);
       return;
     }
-    if (isPastDate(entry)) {
-      toast.error(PAST_DATE_REASON);
+    const locked = rescheduleReason(entry);
+    if (locked) {
+      toast.error(locked);
       openView(entry);
       return;
     }
@@ -654,9 +635,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                         {s.deliveryType ? <DeliveryTypeBadge type={s.deliveryType} /> : <span className="text-sm text-slate-500">-</span>}
                       </td>
                       <td className="px-3 py-2 align-middle">
-                        {s.bookingStatus === 'Needs Reschedule' ? (
-                          <span title="This assigned booking is affected by truck availability. Customer Service needs to reschedule it." className="inline-flex items-center whitespace-nowrap rounded-full border border-rose-400 bg-rose-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-rose-700">Needs Reschedule</span>
-                        ) : <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} />}
+                        <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} flagged={s.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[s.id]} />
+                        {truckReasons[s.id] && <span className="mt-1 block max-w-[220px] text-xs text-rose-700">{truckReasons[s.id]}</span>}
                         <RepairFlag trip={repairs[s.id]} />
                         {conflicts.length > 0 && (
                           <span title={conflictMessagesForSchedule(s).join('\n')} className="mt-1 block w-fit whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
@@ -669,7 +649,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                           {/* One action shows as its own icon button; the ⋮ menu is only for two or more. */}
                           {!canAssign ? (
                             <button type="button" onClick={() => openView(s)} aria-label="View" title="View" className={SINGLE_ACTION_CLASS}><Eye className="h-4 w-4" /></button>
-                          ) : s.status === 'Unassigned' && !isPastDate(s) ? (
+                          ) : s.status === 'Unassigned' && !rescheduleReason(s) ? (
                             <button type="button" onClick={() => openAssign(s)} aria-label="Assign" title="Assign" className={SINGLE_ACTION_CLASS}><ClipboardList className="h-4 w-4" /></button>
                           ) : (
                           <DropdownMenu>
@@ -679,7 +659,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                               </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-fit min-w-0 rounded-xl border-slate-200 bg-white p-1 shadow-lg">
-                              {isPastDate(s) ? (
+                              {rescheduleReason(s) ? (
                                 // "Needs reschedule": Assign/Edit stays visible but disabled, with the reason in a note below.
                                 <div className="w-64">
                                   <DropdownMenuItem onSelect={() => openView(s)} className="gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-slate-700"><Eye className="h-4 w-4" /> View</DropdownMenuItem>
@@ -687,7 +667,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                                   <div className="mx-1 my-1 h-px bg-slate-100" aria-hidden="true" />
                                   <p role="note" className="m-1 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs leading-snug text-amber-800">
                                     <Info className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                    <span>Service date or pickup time has passed. CS needs to reschedule this booking first.</span>
+                                    <span>{truckReasons[s.id] && `${truckReasons[s.id]} `}{rescheduleReason(s)}</span>
                                   </p>
                                 </div>
                               ) : (
@@ -729,6 +709,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             getConflicts={conflictMessagesForSchedule}
             onView={openView}
             onAssign={openAssign}
+            truckReasons={truckReasons}
             layout="split"
           />
         )}
@@ -988,7 +969,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
           </ul>
           <p className="mt-2">Reassign the crew before distributing the Job Order.</p>
         </> : undefined}
-        onReassign={canAssign && viewTarget && conflictsForSchedule(viewTarget).length > 0 ? () => {
+        onReassign={canAssign && viewTarget && !rescheduleReason(viewTarget) && conflictsForSchedule(viewTarget).length > 0 ? () => {
           openAssign(viewTarget);
           setViewTarget(null);
         } : undefined}
