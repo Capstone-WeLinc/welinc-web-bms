@@ -76,19 +76,38 @@ export function isPastScheduleTime(date: string | null | undefined, time?: strin
   return pickup !== null && pickup.minutes < now.minutes;
 }
 
+export const PAST_DATE_REASON = 'Service date or pickup time has passed. CS needs to reschedule this booking first.';
+export const FLAGGED_REASON = 'Flagged because of its truck. CS needs to reschedule this booking first.';
+
 /**
- * An unassigned booking whose date, or today's pickup time, has passed shows as "Needs reschedule",
- * since it can't be assigned until CS moves it.
+ * Why Operations can't assign or edit this booking until CS moves it, or null. Spec bms/0060:
+ * a flagged booking (truck unavailable) and a passed one are both "Needs reschedule".
  */
-export function ScheduleStatusBadge({ status, date, time }: { status: ScheduleEntry['status']; date?: string; time?: string }) {
+export function rescheduleReason(entry: ScheduleEntry) {
+  if (entry.bookingStatus === 'Needs Reschedule') return FLAGGED_REASON;
+  const key = toDateKey(entry.date);
+  if (!key) return null;
+  const passed = key < manilaNow().dateKey
+    || (entry.status === 'Unassigned' && isPastScheduleTime(entry.date, entry.pickupTime || entry.time));
+  return passed ? PAST_DATE_REASON : null;
+}
+
+/** Spec bms/0060: the badge's rule, shared by the filter, the counts and the calendar colours. */
+export function needsReschedule(entry: ScheduleEntry) {
+  return entry.bookingStatus === 'Needs Reschedule'
+    || (entry.status === 'Unassigned' && isPastScheduleTime(entry.date, entry.pickupTime || entry.time));
+}
+
+/** "Needs reschedule" for a flagged booking, or an unassigned one whose date or pickup time has passed. */
+export function ScheduleStatusBadge({ status, date, time, flagged = false, truckReason }: { status: ScheduleEntry['status']; date?: string; time?: string; flagged?: boolean; truckReason?: string }) {
   const isAssigned = status === 'Assigned';
-  const needsReschedule = status === 'Unassigned' && isPastScheduleTime(date, time);
-  const tone = isAssigned ? 'border-emerald-400 bg-emerald-50 text-emerald-600'
-    : needsReschedule ? 'border-red-300 bg-red-50 text-red-600'
+  const needsReschedule = flagged || (status === 'Unassigned' && isPastScheduleTime(date, time));
+  const tone = needsReschedule ? 'border-red-300 bg-red-50 text-red-600'
+    : isAssigned ? 'border-emerald-400 bg-emerald-50 text-emerald-600'
       : 'border-amber-400 bg-amber-50 text-amber-600';
   return (
     <span
-      title={needsReschedule ? 'The service date has passed. Customer Service needs to reschedule this booking before it can be assigned.' : undefined}
+      title={flagged ? truckReason ?? FLAGGED_REASON : needsReschedule ? PAST_DATE_REASON : undefined}
       className={`inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide ${tone}`}
     >
       {needsReschedule ? 'Needs reschedule' : status}
@@ -118,6 +137,8 @@ type Props = {
   onAssign: (entry: ScheduleEntry) => void;
   /** "split" puts the calendar and the day details (on the right) in two separate cards. */
   layout?: 'combined' | 'split';
+  /** Why each flagged booking's truck is unavailable, by booking id. */
+  truckReasons?: Record<string, string>;
 };
 
 const iconButtonClass = 'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30';
@@ -145,7 +166,7 @@ function DetailGroup({ title, children }: { title: string; children: ReactNode }
 const readableService = (value: string) => (value === value.toUpperCase() ? value.charAt(0) + value.slice(1).toLowerCase() : value);
 
 /** Month overview with a readable agenda for the selected day. Shared by Admin and Operations. */
-export default function ScheduleCalendar({ schedules, year, month, onMonthChange, canAssign, getCrew, getConflicts = () => [], onView, onAssign, layout = 'combined' }: Props) {
+export default function ScheduleCalendar({ schedules, year, month, onMonthChange, canAssign, getCrew, getConflicts = () => [], onView, onAssign, layout = 'combined', truckReasons = {} }: Props) {
   const split = layout === 'split';
   const today = localDateKey(new Date());
   const monthPrefix = `${year}-${pad2(month + 1)}`;
@@ -164,8 +185,9 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
   }, [schedules, monthPrefix]);
 
   const monthEntries = useMemo(() => [...entriesByDate.values()].flat(), [entriesByDate]);
-  const assignedCount = monthEntries.filter(entry => entry.status === 'Assigned').length;
-  const unassignedCount = monthEntries.length - assignedCount;
+  const rescheduleCount = monthEntries.filter(needsReschedule).length;
+  const assignedCount = monthEntries.filter(entry => entry.status === 'Assigned' && !needsReschedule(entry)).length;
+  const unassignedCount = monthEntries.length - assignedCount - rescheduleCount;
 
   const leadingBlanks = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -203,6 +225,7 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
           <p className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
             <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-emerald-500" />{assignedCount} assigned</span>
             <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-amber-500" />{unassignedCount} unassigned</span>
+            <span className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-red-500" />{rescheduleCount} needs reschedule</span>
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -225,7 +248,8 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
               const dateKey = `${monthPrefix}-${pad2(day)}`;
               const entries = entriesByDate.get(dateKey) ?? [];
               const hiddenCount = entries.length - MAX_ENTRIES_IN_CELL;
-              const needsAssignment = entries.some(entry => entry.status === 'Unassigned');
+              const needsAssignment = entries.some(entry => entry.status === 'Unassigned' && !needsReschedule(entry));
+              const hasReschedule = entries.some(needsReschedule);
               const isToday = dateKey === today;
               const isActive = dateKey === activeDate;
               return (
@@ -241,7 +265,7 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                       {day}
                     </button>
                     {entries.length > 0 && (
-                      <span className={`rounded-full px-1.5 text-xs font-semibold tabular-nums ${needsAssignment ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{entries.length}</span>
+                      <span className={`rounded-full px-1.5 text-xs font-semibold tabular-nums ${hasReschedule ? 'bg-red-100 text-red-800' : needsAssignment ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{entries.length}</span>
                     )}
                   </div>
                   <div className="mt-1 hidden space-y-1 sm:block">
@@ -250,10 +274,10 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                       return <button
                           key={entry.id}
                           type="button"
-                          title={`${pickupLabel(entry)} - ${entry.client} (${entry.status})${conflicts.length ? ` · Reassignment required: ${conflicts.join('; ')}` : ''}`}
-                          aria-label={`${pickupLabel(entry)}, ${entry.client}, ${entry.status}${conflicts.length ? ', reassignment required' : ''}`}
+                          title={`${pickupLabel(entry)} - ${entry.client} (${needsReschedule(entry) ? 'Needs reschedule' : entry.status})${conflicts.length ? ` · Reassignment required: ${conflicts.join('; ')}` : ''}`}
+                          aria-label={`${pickupLabel(entry)}, ${entry.client}, ${needsReschedule(entry) ? 'Needs reschedule' : entry.status}${conflicts.length ? ', reassignment required' : ''}`}
                           onClick={event => { event.stopPropagation(); setSelectedDate(dateKey); setOpenEntryId(entry.id); }}
-                          className={`block w-full min-w-0 rounded-md border-l-[3px] px-1.5 py-1 text-left transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/40 ${conflicts.length ? 'border-red-500 bg-red-50' : entry.status === 'Assigned' ? 'border-emerald-500 bg-emerald-50' : 'border-amber-500 bg-amber-50'}`}
+                          className={`block w-full min-w-0 rounded-md border-l-[3px] px-1.5 py-1 text-left transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/40 ${conflicts.length || needsReschedule(entry) ? 'border-red-500 bg-red-50' : entry.status === 'Assigned' ? 'border-emerald-500 bg-emerald-50' : 'border-amber-500 bg-amber-50'}`}
                         >
                           <span className="block truncate text-xs font-semibold tabular-nums text-slate-900">{pickupLabel(entry)}</span>
                           <span className="block truncate text-xs text-slate-700">{entry.client}</span>
@@ -307,7 +331,7 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-[15px] font-medium text-slate-900">{entry.client}</span>
                   <span className="mt-1.5 flex flex-wrap items-center gap-1">
-                    <ScheduleStatusBadge status={entry.status} date={entry.date} time={pickupValue(entry)} />
+                    <ScheduleStatusBadge status={entry.status} date={entry.date} time={pickupValue(entry)} flagged={entry.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[entry.id]} />
                     {conflicts.length > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">Reassignment required</span>}
                   </span>
                 </span>
@@ -320,7 +344,7 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
                       <p className="flex items-center gap-2 font-semibold"><TriangleAlert size={16} aria-hidden="true" />Reassignment required</p>
                       <ul className="mt-1 list-inside list-disc">{conflicts.map((message, index) => <li key={`${message}-${index}`}>{message}</li>)}</ul>
-                      {canAssign && <button type="button" onClick={() => onAssign(entry)} className="mt-3 rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700/40">
+                      {canAssign && !rescheduleReason(entry) && <button type="button" onClick={() => onAssign(entry)} className="mt-3 rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700/40">
                         Reassign team
                       </button>}
                     </div>
@@ -362,13 +386,14 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                     )}
                   </DetailGroup>
 
+                  {canAssign && rescheduleReason(entry) && <p role="note" className="text-sm text-amber-800">{truckReasons[entry.id] && `${truckReasons[entry.id]} `}{rescheduleReason(entry)}</p>}
                   <div className="flex flex-wrap items-center justify-end gap-2">
-                    {canAssign && entry.status === 'Unassigned' ? (
+                    {canAssign && entry.status === 'Unassigned' && !rescheduleReason(entry) ? (
                       <button type="button" onClick={() => onAssign(entry)} className="inline-flex h-10 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#030848] px-5 text-sm font-medium text-white hover:bg-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/40 focus-visible:ring-offset-2"><ClipboardList size={15} aria-hidden="true" />Assign</button>
                     ) : (
                       <button type="button" onClick={() => onView(entry)} className={outlineButtonClass}><Eye size={15} aria-hidden="true" />View</button>
                     )}
-                    {canAssign && entry.status === 'Assigned' && conflicts.length === 0 && (
+                    {canAssign && !rescheduleReason(entry) && entry.status === 'Assigned' && conflicts.length === 0 && (
                       <button type="button" onClick={() => onAssign(entry)} className={outlineButtonClass}><Pencil size={15} aria-hidden="true" />Edit</button>
                     )}
                   </div>
