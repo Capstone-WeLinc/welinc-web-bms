@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jobsToShow, VISIBLE_TODAYS_JOBS } from '../src/lib/dashboard-lists.ts';
+import { jobsToShow, trucksToShow, VISIBLE_OUT_OF_SERVICE, VISIBLE_TODAYS_JOBS } from '../src/lib/dashboard-lists.ts';
 
 const jobs = (count: number) => Array.from({ length: count }, (_, i) => ({ id: i + 1, past: false }));
 const pastUpTo = (list: { id: number; past: boolean }[], n: number) => list.map((job) => ({ ...job, past: job.id <= n }));
@@ -29,4 +29,28 @@ test('near the end of the day it fills the list with the latest earlier jobs', (
 
 test('the number shown can be changed', () => {
   assert.deepEqual(ids(jobsToShow(pastUpTo(jobs(12), 3), isPast, 5)), [4, 5, 6, 7, 8]);
+});
+
+test('the out of service list holds 5 trucks', () => {
+  assert.equal(VISIBLE_OUT_OF_SERVICE, 5);
+});
+
+test('out of service trucks come soonest back first, with no return date last', () => {
+  const trucks = [
+    { plate: 'A', expectedBackAt: null },
+    { plate: 'B', expectedBackAt: '2026-12-20' },
+    { plate: 'C', expectedBackAt: '2026-12-08' },
+    { plate: 'D' },
+    { plate: 'E', expectedBackAt: '2026-12-15T08:00:00.000Z' },
+    { plate: 'F', expectedBackAt: 'not a date' },
+    { plate: 'G', expectedBackAt: '2026-12-09' },
+  ];
+  assert.deepEqual(trucksToShow(trucks).map((truck) => truck.plate), ['C', 'G', 'E', 'B', 'A']);
+  assert.deepEqual(trucksToShow(trucks, 7).map((truck) => truck.plate), ['C', 'G', 'E', 'B', 'A', 'D', 'F']);
+  assert.equal(trucks[0].plate, 'A'); // the list it was given is not reordered
+});
+
+test('5 or fewer out of service trucks are all shown', () => {
+  assert.deepEqual(trucksToShow([]), []);
+  assert.deepEqual(trucksToShow([{ expectedBackAt: '2026-12-09' }, { expectedBackAt: '2026-12-08' }]).map((truck) => truck.expectedBackAt), ['2026-12-08', '2026-12-09']);
 });

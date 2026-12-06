@@ -13,3 +13,18 @@ export function jobsToShow<T>(sorted: readonly T[], isPast: (job: T) => boolean,
   const start = firstToCome === -1 ? last : Math.min(firstToCome, last);
   return sorted.slice(start, start + max);
 }
+
+/** Spec bms/0064: how many out of service trucks the Operations dashboard lists before "View all". */
+export const VISIBLE_OUT_OF_SERVICE = 5;
+
+/** The trucks to list: the ones due back soonest first, a truck with no return date last. */
+export function trucksToShow<T extends { expectedBackAt?: string | null }>(trucks: readonly T[], max = VISIBLE_OUT_OF_SERVICE): T[] {
+  const time = (truck: T) => {
+    const parsed = truck.expectedBackAt ? Date.parse(String(truck.expectedBackAt)) : NaN;
+    return Number.isNaN(parsed) ? Infinity : parsed;
+  };
+  return [...trucks].sort((a, b) => {
+    const [x, y] = [time(a), time(b)];
+    return x === y ? 0 : x < y ? -1 : 1;
+  }).slice(0, max);
+}

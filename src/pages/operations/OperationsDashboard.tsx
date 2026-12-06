@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, ContactRound, LayoutDashboard, Truck, UsersRound, Wrench } from 'lucide-react';
 import { api } from '../../lib/api';
-import { jobsToShow, VISIBLE_TODAYS_JOBS } from '../../lib/dashboard-lists';
+import { jobsToShow, trucksToShow, VISIBLE_OUT_OF_SERVICE, VISIBLE_TODAYS_JOBS } from '../../lib/dashboard-lists';
 import { normalizeApiJobOrders } from '../../lib/job-order';
 import { formatJobOrderDate } from '../../lib/documents/jobOrderDocument';
 import type { Driver, Helper, JobOrder, ScheduleEntry } from '../../lib/types';
@@ -15,6 +15,7 @@ import { isPastScheduleTime, manilaNow, parseScheduleTime, ScheduleStatusBadge, 
 
 const SCHEDULING_PATH = '/operations/scheduling';
 const JOB_ORDER_PATH = '/operations/job-order';
+const VEHICLES_PATH = '/operations/vehicle-availability';
 const VISIBLE_JOB_ORDERS = 5;
 const UPCOMING_DAYS = 7;
 
@@ -264,12 +265,19 @@ export default function OperationsDashboard() {
             )}
           </SectionCard>
 
-          <SectionCard title="Trucks Out of Service">
+          <SectionCard
+            title="Trucks Out of Service"
+            action={capacity.outOfService.length > VISIBLE_OUT_OF_SERVICE ? (
+              <button type="button" onClick={() => navigate(VEHICLES_PATH)} className="inline-flex h-9 w-fit items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
+                View all ({capacity.outOfService.length})<ChevronRight size={15} aria-hidden="true" />
+              </button>
+            ) : undefined}
+          >
             {capacity.outOfService.length === 0 ? (
               <p className="flex items-center gap-2 py-2 text-sm text-slate-600"><Truck className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />{loading ? 'Loading...' : 'All trucks are in service.'}</p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {capacity.outOfService.map(vehicle => {
+                {trucksToShow(capacity.outOfService).map(vehicle => {
                   const isRepair = vehicle.status === 'UNDER_REPAIR';
                   const expectedBack = vehicle.expectedBackAt ? formatJobOrderDate(String(vehicle.expectedBackAt)) : null;
                   return (
