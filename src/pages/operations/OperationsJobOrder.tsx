@@ -76,7 +76,7 @@ function normalizeJobOrderStatus(status: string): string {
   return 'Pending';
 }
 
-export default function OperationsJobOrder({ showKpis = false }: { showKpis?: boolean }) {
+export default function OperationsJobOrder() {
   const [schedules, setSchedules] = useState<ScheduleEntry[]>([]);
   const [vehicles, setVehicles] = useState<ApiVehicle[]>([]);
   const [drivers, setDrivers] = useState<ApiCrew[]>([]);
@@ -388,11 +388,12 @@ export default function OperationsJobOrder({ showKpis = false }: { showKpis?: bo
         </div>
       )}
 
-      {showKpis && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <KPICard label="Total Job Orders" value={list.counts.total} icon={ClipboardList} iconColor="#1a1f6e" variant="dashboard-compact" />
-        <KPICard label="Pending" value={list.counts.pending} icon={Clock3} iconColor="#f59e0b" variant="dashboard-compact" />
-        <KPICard label="Distributed" value={list.counts.distributed} icon={CheckCircle2} iconColor="#10b981" variant="dashboard-compact" />
-      </div>}
+      {/* Compact cards: 260px each, left-aligned, 16px apart, wrapping on small screens. */}
+      <div className="flex flex-wrap gap-4">
+        <div className="w-[260px] max-w-full"><KPICard label="Total Job Orders" value={list.counts.total} icon={ClipboardList} iconColor="#1a1f6e" variant="dashboard-compact" /></div>
+        <div className="w-[260px] max-w-full"><KPICard label="Pending" value={list.counts.pending} icon={Clock3} iconColor="#f59e0b" variant="dashboard-compact" /></div>
+        <div className="w-[260px] max-w-full"><KPICard label="Distributed" value={list.counts.distributed} icon={CheckCircle2} iconColor="#10b981" variant="dashboard-compact" /></div>
+      </div>
 
       {/* Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-b-0 border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">

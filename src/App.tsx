@@ -30,7 +30,6 @@ import { getRoleDashboard } from './lib/auth';
 import ActivityLogs from './pages/admin/ActivityLogs';
 import Approvals from './pages/admin/Approvals';
 import MySubmissions from './pages/customerservice/MySubmissions';
-import BookingTracking from './pages/public/BookingTracking';
 
 
 function App() {
@@ -43,7 +42,6 @@ function App() {
       <ConfirmProvider />
       <Routes>
         <Route path="/admin/users" element={<Navigate to="/admin/crew" replace />} />
-        <Route path="/track/:bookingId" element={<BookingTracking />} />
         <Route path="/login" element={<LogIn />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
 

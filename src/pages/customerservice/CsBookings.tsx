@@ -241,7 +241,7 @@ export default function Bookings() {
         estimatedItems: booking.estimatedItems,
         itemDetails: booking.itemDetails,
         servicesAvailed: booking.servicesAvailed,
-        protectiveMaterials: booking.protectiveMaterials,
+        protectiveMaterials: booking.protectiveMaterialLines ?? booking.protectiveMaterials,
         additionalServicesAvailed: booking.additionalServicesAvailed,
         hasInsurance: booking.hasInsurance,
         specialInstructions: booking.specialInstructions,

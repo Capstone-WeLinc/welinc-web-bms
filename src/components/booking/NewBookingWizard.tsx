@@ -17,6 +17,7 @@ import { formatPhoneLocal } from '../../lib/phone';
 import { ReviewCard as RC, ReviewRow as Rw } from './ReviewCard';
 import { BookingFormField as StepTwoField, BookingFormSection as StepTwoSection } from './BookingFormFields';
 import { COD_SURCHARGE, CostSummary, INSURANCE_PRICE, PROTECTIVE_MATERIALS, type CostLine } from './CostSummary';
+import { QuantityStepper } from '../ui/QuantityStepper';
 import { ServiceDetailsSections } from '../services/ServiceDetails';
 import { COD_FEE_LABEL, cashChargeLabel, detailLists, type ServiceDetailLists } from '../services/detailLists';
 import { stepThreeTextarea, stepTwoControl, stepTwoInvalid } from './bookingFormStyles';
@@ -75,7 +76,8 @@ interface Draft {
   pickupDate: string; pickupTime: string;
   estimatedItems: string; itemDetails: string; specialInstructions: string;
   fragileItems: boolean; heavyItems: boolean; applianceHandling: boolean;
-  selectedProtectiveMaterials: string[];
+  /** { [materialId]: quantity }. The material's name is its id. A material that is not checked has no entry. */
+  selectedProtectiveMaterials: Record<string, number>;
   selectedAdditionalServices: string[];
   hasInsurance: boolean;
   permitRequired: boolean;
@@ -93,7 +95,7 @@ const EMPTY: Draft = {
   pickupDate: '', pickupTime: '',
   estimatedItems: '', itemDetails: '', specialInstructions: '',
   fragileItems: false, heavyItems: false, applianceHandling: false,
-  selectedProtectiveMaterials: [],
+  selectedProtectiveMaterials: {},
   selectedAdditionalServices: [],
   hasInsurance: false,
   permitRequired: false,
@@ -214,13 +216,16 @@ export default function NewBookingWizard({ open, onClose, onConfirm }: Props) {
     }));
   }
 
-  function toggleProtectiveMaterial(name: string) {
-    setD(p => ({
-      ...p,
-      selectedProtectiveMaterials: p.selectedProtectiveMaterials.includes(name)
-        ? p.selectedProtectiveMaterials.filter(item => item !== name)
-        : [...p.selectedProtectiveMaterials, name],
-    }));
+  // Checking adds the material at quantity 1; unchecking removes it, so it starts at 1 next time.
+  function toggleProtectiveMaterial(id: string) {
+    setD(p => {
+      const { [id]: removed, ...rest } = p.selectedProtectiveMaterials;
+      return { ...p, selectedProtectiveMaterials: removed === undefined ? { ...rest, [id]: 1 } : rest };
+    });
+  }
+
+  function setProtectiveMaterialQuantity(id: string, quantity: number) {
+    setD(p => ({ ...p, selectedProtectiveMaterials: { ...p.selectedProtectiveMaterials, [id]: quantity } }));
   }
 
   // Validation
@@ -240,8 +245,10 @@ export default function NewBookingWizard({ open, onClose, onConfirm }: Props) {
 
   const selectedSvcs = serviceCatalog.filter(s => d.selectedAdditionalServices.includes(s.id));
   const svcTotal = selectedSvcs.reduce((s, sv) => s + sv.price, 0);
-  const selectedMaterials = materialCatalog.filter(material => d.selectedProtectiveMaterials.includes(material.name));
-  const materialsTotal = selectedMaterials.reduce((sum, material) => sum + material.price, 0);
+  const selectedMaterials = materialCatalog
+    .filter(material => d.selectedProtectiveMaterials[material.name] !== undefined)
+    .map(material => ({ id: material.name, name: material.name, unitPrice: material.price, quantity: d.selectedProtectiveMaterials[material.name] }));
+  const materialsTotal = selectedMaterials.reduce((sum, material) => sum + material.unitPrice * material.quantity, 0);
   const insTotal = d.hasInsurance ? INSURANCE_PRICE : 0;
   const cashSurcharge = d.paymentMethod === 'COD' ? COD_SURCHARGE : 0;
   // Paying in cash also adds each selected additional service's own cash charge (spec bms/0013).
@@ -254,7 +261,7 @@ export default function NewBookingWizard({ open, onClose, onConfirm }: Props) {
   const costLines: CostLine[] = [
     ...(truckTotal > 0 ? [{ label: d.selectedTruck?.name ?? 'Preferred truck', value: fmt(truckTotal) }] : []),
     ...selectedSvcs.map(service => ({ label: service.name, value: fmt(service.price) })),
-    ...selectedMaterials.map(material => ({ label: material.name, value: fmt(material.price) })),
+    ...selectedMaterials.map(material => ({ label: material.quantity > 1 ? `${material.name} ×${material.quantity}` : material.name, value: fmt(material.unitPrice * material.quantity) })),
     ...(insTotal > 0 ? [{ label: 'Goods in Transit Insurance', value: fmt(insTotal) }] : []),
     ...serviceCashCharges.map(charge => ({ label: cashChargeLabel(charge.name), value: `+${fmt(charge.amount)}` })),
     ...(cashSurcharge > 0 ? [{ label: COD_FEE_LABEL, value: `+${fmt(cashSurcharge)}` }] : []),
@@ -281,7 +288,9 @@ export default function NewBookingWizard({ open, onClose, onConfirm }: Props) {
       deliveryLandmark: d.deliveryLandmark.trim() || undefined,
       estimatedItems: parseInt(d.estimatedItems) || 0, itemDetails: d.itemDetails,
       servicesAvailed: specials,
-      protectiveMaterials: d.selectedProtectiveMaterials,
+      // The same names repeated once per unit, which is how the rest of BMS already reads a quantity.
+      protectiveMaterials: selectedMaterials.flatMap(material => Array<string>(material.quantity).fill(material.name)),
+      protectiveMaterialLines: selectedMaterials,
       additionalServicesAvailed: selectedSvcs.map(sv => {
         const cashCharge = serviceCashCharges.find(charge => charge.name === sv.name)?.amount;
         return { name: sv.name, price: fmt(sv.price), ...(cashCharge ? { cashCharge } : {}) };
@@ -339,7 +348,7 @@ export default function NewBookingWizard({ open, onClose, onConfirm }: Props) {
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[#f1f4fa] p-4">
           {step === 1 && <S1 d={d} set={set} isU2U={isU2U} services={primaryServiceCatalog} touched={touched} touch={touch} />}
           {step === 2 && <S2 d={d} set={set} update={setD} pArea={pArea} dArea={dArea} pBrgy={pBrgy} dBrgy={dBrgy} setCat={setCat} isU2U={isU2U} touched={touched} touch={touch} />}
-          {step === 3 && <S3 d={d} set={set} expanded={expanded} setExpanded={setExpanded} toggleSvc={toggleSvc} toggleProtectiveMaterial={toggleProtectiveMaterial} serviceCatalog={serviceCatalog} materialCatalog={materialCatalog} touched={touched} touch={touch} />}
+          {step === 3 && <S3 d={d} set={set} expanded={expanded} setExpanded={setExpanded} toggleSvc={toggleSvc} toggleProtectiveMaterial={toggleProtectiveMaterial} setProtectiveMaterialQuantity={setProtectiveMaterialQuantity} serviceCatalog={serviceCatalog} materialCatalog={materialCatalog} touched={touched} touch={touch} />}
           {step === 4 && <S4 d={d} set={set} />}
           {step === 5 && <S5 d={d} set={set} policyOpen={policyOpen} setPolicyOpen={setPolicyOpen} grandTotal={grandTotal} costLines={costLines} touched={touched} touch={touch} serviceCashCharges={serviceCashCharges} />}
           {step === 6 && <S6 d={d} catDef={catDef} costLines={costLines} grandTotal={grandTotal} truckTotal={truckTotal} isU2U={isU2U} />}
@@ -619,7 +628,7 @@ function S2({ d, set, update, pArea, dArea, pBrgy, dBrgy, setCat, isU2U, touched
       </StepTwoSection>
 
       <section data-step2-field="categoryCode" className={`overflow-hidden rounded-xl border bg-white shadow-sm ${categoryInvalid ? 'border-red-400' : 'border-slate-200/70'}`}>
-        <h3 className="bg-[#e32328] px-4 py-3 text-center text-sm font-bold uppercase tracking-wider text-white">Select your delivery location</h3>
+        <h3 className="bg-[#1a1f6e] px-4 py-3 text-center text-sm font-bold uppercase tracking-wider text-white">Select your delivery location</h3>
         <div className="p-3.5">
           <div role="radiogroup" aria-label="Delivery zone" aria-invalid={categoryInvalid} className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {DELIVERY_CATEGORY_DEFS.map(cat => {
@@ -779,11 +788,12 @@ function StepThreeField({ id, label, required = false, children }: { id: string;
   </div>
 }
 
-function S3({ d, set, expanded, setExpanded, toggleSvc, toggleProtectiveMaterial, serviceCatalog, materialCatalog, touched, touch }: {
+function S3({ d, set, expanded, setExpanded, toggleSvc, toggleProtectiveMaterial, setProtectiveMaterialQuantity, serviceCatalog, materialCatalog, touched, touch }: {
   d: Draft; set: Fn;
   expanded: Set<string>; setExpanded: (ids: Set<string>) => void;
   toggleSvc: (id: string) => void;
-  toggleProtectiveMaterial: (name: string) => void;
+  toggleProtectiveMaterial: (id: string) => void;
+  setProtectiveMaterialQuantity: (id: string, quantity: number) => void;
   serviceCatalog: AdditionalService[]; materialCatalog: typeof PROTECTIVE_MATERIALS;
   touched: Set<keyof Draft>; touch: (key: keyof Draft) => void;
 }) {
@@ -828,12 +838,17 @@ function S3({ d, set, expanded, setExpanded, toggleSvc, toggleProtectiveMaterial
     <StepThreeSection icon={<Package size={16} />} title="Protective materials">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {materialCatalog.map(material => {
-          const selected = d.selectedProtectiveMaterials.includes(material.name);
-          return <label key={material.name} className={`relative flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm transition-colors ${selected ? 'border-[1.5px] border-[#1a1f6e] bg-[#f5f6fd]' : 'border-slate-300 bg-white hover:border-[#1a1f6e]/50'}`}>
+          const quantity = d.selectedProtectiveMaterials[material.name];
+          const selected = quantity !== undefined;
+          return <label key={material.name} className={`relative flex cursor-pointer flex-wrap items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm transition-colors ${selected ? 'border-[1.5px] border-[#1a1f6e] bg-[#f5f6fd]' : 'border-slate-300 bg-white hover:border-[#1a1f6e]/50'}`}>
             <input type="checkbox" checked={selected} onChange={() => toggleProtectiveMaterial(material.name)} className="peer sr-only" />
             <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${selected ? 'border-[#1a1f6e] bg-[#1a1f6e]' : 'border-slate-400 bg-white'} peer-focus-visible:ring-2 peer-focus-visible:ring-[#1a1f6e]/30`}>{selected && <Check size={13} className="text-white" />}</span>
             <span className="min-w-0 flex-1 text-slate-900">{material.name}</span>
-            <span className="shrink-0 font-medium text-[#1a1f6e]">{formatAddonPrice(material.price)}</span>
+            {selected && <QuantityStepper value={quantity} onChange={next => setProtectiveMaterialQuantity(material.name, next)} min={1} max={50} label={`${material.name} quantity`} />}
+            <span className="shrink-0 text-right">
+              <span className="block font-medium text-[#1a1f6e]">{formatAddonPrice(material.price * (quantity ?? 1))}</span>
+              {selected && quantity > 1 && <span className="block text-xs text-slate-500">{formatAddonPrice(material.price)} × {quantity}</span>}
+            </span>
           </label>;
         })}
       </div>

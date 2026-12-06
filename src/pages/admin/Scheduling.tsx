@@ -10,7 +10,7 @@ import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { UserCheck, Truck, CalendarCheck, CalendarDays, Search, ClipboardList, Eye, Pencil, Clock3, Warehouse, PackageCheck, TruckIcon, ContactRound, UsersRound, TriangleAlert, MoreVertical, Check, Plus, X, Info } from 'lucide-react';
+import { UserCheck, Truck, CalendarCheck, CalendarClock, CalendarDays, Search, ClipboardList, Eye, Pencil, Clock3, Warehouse, PackageCheck, TruckIcon, ContactRound, UsersRound, TriangleAlert, MoreVertical, Check, Plus, X, Info } from 'lucide-react';
 import { api } from '../../lib/api';
 import { normalizeBookingStatus } from '../../lib/booking';
 import type { Booking, ScheduleEntry, Vehicle, Driver, Helper } from '../../lib/types';
@@ -200,6 +200,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const forPlotting = schedules.filter(s => s.bookingStatus === 'For Plotting').length;
   const assigned = schedules.filter(s => s.status === 'Assigned' && !needsReschedule(s)).length;
   const unassigned = schedules.filter(s => s.status === 'Unassigned' && !needsReschedule(s)).length;
+  // The same rule as the Needs reschedule filter, so the card and the list agree.
+  const needsRescheduleCount = schedules.filter(needsReschedule).length;
 
 
   // The dashboard's Assign button lands here with the booking to open. Clearing it stops a refresh reopening the dialog.
@@ -521,10 +523,11 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
     <div className="space-y-6">
       <PageHeader icon={CalendarCheck} title="SCHEDULING" subtitle={<>Schedule bookings and assigns <span className="font-medium text-[#d4a72c]">trucks and teams</span>.</>} subtitleClassName="mt-1 text-sm text-slate-500" />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KPICard label="For Plotting" value={forPlotting} icon={Truck} iconColor="#f59e0b" variant="dashboard-compact" />
         <KPICard label="Assigned Bookings" value={assigned} icon={UserCheck} iconColor="#10b981" variant="dashboard-compact" />
         <KPICard label="Unassigned Bookings" value={unassigned} icon={ClipboardList} iconColor="#94a3b8" variant="dashboard-compact" />
+        <KPICard label="Needs Reschedule" value={needsRescheduleCount} icon={CalendarClock} iconColor="#dc2626" variant="dashboard-compact" />
       </div>
 
       {crewConflicts.length > 0 && (

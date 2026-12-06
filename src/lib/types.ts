@@ -92,6 +92,8 @@ export interface Booking {
   bookingItems?: BookingItem[];
   servicesAvailed?: string[];
   protectiveMaterials?: string[];
+  /** What the new booking form sends: one entry per material with its quantity (spec bms/0065). */
+  protectiveMaterialLines?: { id: string; name: string; unitPrice: number; quantity: number }[];
   /** `cashCharge`: what paying in cash added for that service (spec bms/0013). */
   additionalServicesAvailed?: { name: string; price: string; cashCharge?: number }[];
   additionalMaterials?: string[] | string | null;

@@ -12,7 +12,6 @@ const api = axios.create({
 });
 api.interceptors.request.use((config) => {
   const path = config.url ?? "";
-  if (path.startsWith("/public/tracking")) config.sessionCall = true;
   if (
     path.startsWith("/") &&
     !path.startsWith("/auth/") &&
