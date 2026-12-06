@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertCircle, BarChart3, CalendarDays, CalendarX2, CheckCircle2, CircleDollarSign, ClipboardList, IdCard, Inbox, LayoutDashboard, MessageSquareWarning, Truck, Wrench } from 'lucide-react';
+import { AlertCircle, BarChart3, CalendarDays, CalendarX2, CheckCircle2, ChevronRight, CircleDollarSign, ClipboardList, IdCard, Inbox, LayoutDashboard, MessageSquareWarning, Truck, Wrench } from 'lucide-react';
 import type { Driver, ScheduleEntry } from '../../lib/types';
 import { subscribeToBookingStatusUpdates } from '../../lib/booking-sync';
 import { api } from '../../lib/api';
+import { jobsToShow, VISIBLE_TODAYS_JOBS } from '../../lib/dashboard-lists';
 import KPICard from '../../components/shared/KpiCard';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { ActionRow, ScheduleJobRow, SectionCard, WatchRow } from '../../components/shared/DashboardSections';
@@ -164,6 +165,11 @@ export default function AdminDashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [schedules, today]);
 
+  // Spec bms/0064: the next 10 by pickup time are listed; the Jobs Today figure still counts them all
+  const shownJobs = useMemo(
+    () => jobsToShow(todaysJobs, schedule => isPastScheduleTime(schedule.date, pickupValue(schedule))),
+    [todaysJobs]);
+
   const watch = useMemo(() => ({
     // Dates gone by are counted on the server; today's are decided here by pickup time
     pastDue: unassignedBeforeToday + schedules.filter(isPastUnassigned).length,
@@ -215,7 +221,13 @@ export default function AdminDashboard() {
       </div>
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)] xl:grid-rows-[auto_1fr]">
-        <SectionCard title="Today's Jobs">
+        <SectionCard title="Today's Jobs" action={(
+          todaysJobs.length > VISIBLE_TODAYS_JOBS ? (
+            <button type="button" onClick={() => navigate(SCHEDULING_PATH)} className="inline-flex h-9 w-fit items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
+              View all ({todaysJobs.length})<ChevronRight size={15} aria-hidden="true" />
+            </button>
+          ) : undefined
+        )}>
           {loading ? (
             <p className="py-12 text-center text-sm text-slate-400">Loading...</p>
           ) : todaysJobs.length === 0 ? (
@@ -225,7 +237,7 @@ export default function AdminDashboard() {
             </div>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {todaysJobs.map(schedule => (
+              {shownJobs.map(schedule => (
                 <ScheduleJobRow
                   key={schedule.id}
                   time={parseScheduleTime(pickupValue(schedule))?.label ?? 'No time'}

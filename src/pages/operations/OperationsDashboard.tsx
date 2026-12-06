@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, ContactRound, LayoutDashboard, Truck, UsersRound, Wrench } from 'lucide-react';
 import { api } from '../../lib/api';
+import { jobsToShow, trucksToShow, VISIBLE_OUT_OF_SERVICE, VISIBLE_TODAYS_JOBS } from '../../lib/dashboard-lists';
 import { normalizeApiJobOrders } from '../../lib/job-order';
 import { formatJobOrderDate } from '../../lib/documents/jobOrderDocument';
 import type { Driver, Helper, JobOrder, ScheduleEntry } from '../../lib/types';
@@ -14,6 +15,7 @@ import { isPastScheduleTime, manilaNow, parseScheduleTime, ScheduleStatusBadge, 
 
 const SCHEDULING_PATH = '/operations/scheduling';
 const JOB_ORDER_PATH = '/operations/job-order';
+const VEHICLES_PATH = '/operations/vehicle-availability';
 const VISIBLE_JOB_ORDERS = 5;
 const UPCOMING_DAYS = 7;
 
@@ -105,10 +107,13 @@ export default function OperationsDashboard() {
     const isPastUnassigned = (schedule: ScheduleEntry) => schedule.status === 'Unassigned' && isPastScheduleTime(schedule.date, pickupValue(schedule));
     // The server sends today's jobs; earlier and later dates come as counts (spec bms/0033)
     const unassigned = schedules.filter(schedule => schedule.status === 'Unassigned');
+    const todaysJobs = schedules
+      .filter(schedule => toDateKey(schedule.date) === today && !isPastUnassigned(schedule))
+      .sort((a, b) => (parseScheduleTime(pickupValue(a))?.minutes ?? Infinity) - (parseScheduleTime(pickupValue(b))?.minutes ?? Infinity));
     return {
-      todaysJobs: schedules
-        .filter(schedule => toDateKey(schedule.date) === today && !isPastUnassigned(schedule))
-        .sort((a, b) => (parseScheduleTime(pickupValue(a))?.minutes ?? Infinity) - (parseScheduleTime(pickupValue(b))?.minutes ?? Infinity)),
+      todaysJobs,
+      // Spec bms/0064: the next 10 by pickup time are listed; the Jobs Today figure still counts them all
+      shownJobs: jobsToShow(todaysJobs, schedule => isPastScheduleTime(schedule.date, pickupValue(schedule))),
       pastDue: unassignedBeforeToday + unassigned.filter(isPastUnassigned).length,
       dueToday: unassigned.filter(schedule => toDateKey(schedule.date) === today && !isPastUnassigned(schedule)).length,
       dueSoon: unassignedNextDays,
@@ -157,7 +162,13 @@ export default function OperationsDashboard() {
       </div>
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)] xl:grid-rows-[auto_1fr]">
-        <SectionCard title="Today's Jobs">
+        <SectionCard title="Today's Jobs" action={(
+          work.todaysJobs.length > VISIBLE_TODAYS_JOBS ? (
+            <button type="button" onClick={() => navigate(SCHEDULING_PATH)} className="inline-flex h-9 w-fit items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
+              View all ({work.todaysJobs.length})<ChevronRight size={15} aria-hidden="true" />
+            </button>
+          ) : undefined
+        )}>
           {loading ? (
             <p className="py-12 text-center text-sm text-slate-400">Loading...</p>
           ) : work.todaysJobs.length === 0 ? (
@@ -167,7 +178,7 @@ export default function OperationsDashboard() {
             </div>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {work.todaysJobs.map(schedule => {
+              {work.shownJobs.map(schedule => {
                 const isUnassigned = schedule.status === 'Unassigned';
                 return (
                   <ScheduleJobRow
@@ -254,12 +265,19 @@ export default function OperationsDashboard() {
             )}
           </SectionCard>
 
-          <SectionCard title="Trucks Out of Service">
+          <SectionCard
+            title="Trucks Out of Service"
+            action={capacity.outOfService.length > VISIBLE_OUT_OF_SERVICE ? (
+              <button type="button" onClick={() => navigate(VEHICLES_PATH)} className="inline-flex h-9 w-fit items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
+                View all ({capacity.outOfService.length})<ChevronRight size={15} aria-hidden="true" />
+              </button>
+            ) : undefined}
+          >
             {capacity.outOfService.length === 0 ? (
               <p className="flex items-center gap-2 py-2 text-sm text-slate-600"><Truck className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />{loading ? 'Loading...' : 'All trucks are in service.'}</p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {capacity.outOfService.map(vehicle => {
+                {trucksToShow(capacity.outOfService).map(vehicle => {
                   const isRepair = vehicle.status === 'UNDER_REPAIR';
                   const expectedBack = vehicle.expectedBackAt ? formatJobOrderDate(String(vehicle.expectedBackAt)) : null;
                   return (
