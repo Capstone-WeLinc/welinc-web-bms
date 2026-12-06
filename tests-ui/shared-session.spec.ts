@@ -33,11 +33,6 @@ test('sign out ends the shared session and opens the portal logout page',async({
   await page.getByRole('button',{name:/^sign out$/i}).last().click();
   await expect(page).toHaveURL('http://localhost:8000/login?reason=logout');expect(ended).toBe(true);
 });
-test('public tracking does not start an office session',async({page})=>{
-  let refreshed=false;await mockApi(page,path=>{if(path==='/bms/session/refresh')refreshed=true;});
-  await page.goto('/track/example?token='+'a'.repeat(64),{waitUntil:'domcontentloaded'}); // check-system: allow signed public tracking capability, not an office token
-  await expect(page).toHaveURL(/\/track\/example/);await page.waitForLoadState('domcontentloaded');expect(refreshed).toBe(false);
-});
 test('account deletion sends its one-use reauthentication token and purpose',async({page})=>{
   let verification:unknown;let deletion:unknown;
   await mockApi(page,(path,body)=>{

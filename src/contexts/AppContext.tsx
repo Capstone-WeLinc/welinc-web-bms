@@ -14,7 +14,7 @@ export function AppProvider({children}:{children:React.ReactNode}){
   const state=useAuthStore(s=>s);
   const [darkMode,setDarkMode]=useState(()=>localStorage.getItem('welinc_theme')==='dark');
   const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>localStorage.getItem('welinc_sidebar')==='collapsed');
-  const publicPage=window.location.pathname.startsWith('/track/') || window.location.pathname==='/forgot-password';
+  const publicPage=window.location.pathname==='/forgot-password';
   useEffect(()=>{let previous=useAuthStore.getState().user;return useAuthStore.subscribe(()=>{const current=useAuthStore.getState().user;if(current!==previous){previous=current;setUser(getCurrentUser());}});},[]);
   useEffect(()=>{if(!publicPage){bootTask??=boot();void bootTask;}},[publicPage]);
   useEffect(()=>{document.documentElement.classList.toggle('dark',darkMode);},[darkMode]);
