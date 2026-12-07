@@ -106,9 +106,24 @@ export default function Bookings() {
     { label: 'Cancelled', value: list.counts.cancelled, color: '#94a3b8', icon: XCircle },
   ];
 
+  // Spec bms/0067: a booking flagged because its truck is out is moved right away; any other still needs Admin approval.
+  const rescheduleFlagged = !!rescheduleBooking && normalizeBookingStatus(rescheduleBooking.status) === 'Needs Reschedule';
+
   async function handleReschedule() {
     if (!rescheduleBooking || !rescheduleDate) return;
     const booking = rescheduleBooking;
+    if (rescheduleFlagged) {
+      try {
+        await api.post(`/booking/${booking.id}/reschedule-flagged`, { date: rescheduleDate });
+        toast.success('Booking rescheduled', { description: `${booking.bookingNo ?? '-'} has a new date. The customer has been emailed.` });
+        setRescheduleBooking(null);
+        setRescheduleDate('');
+        await list.refresh();
+      } catch (error: unknown) {
+        toast.error('Unable to reschedule', { description: getApiErrorMessage(error, 'Unable to reschedule booking.') });
+      }
+      return;
+    }
     try {
       await api.post(`/booking/${booking.id}/change-requests`, { type: 'reschedule', date: rescheduleDate });
       setPendingChangeIds(previous => new Set(previous).add(booking.id));
@@ -442,7 +457,9 @@ export default function Bookings() {
             <div className="space-y-3 overflow-y-auto bg-[#f1f4fa] p-4">
               <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
                 <Info size={16} className="shrink-0" aria-hidden="true" />
-                <p>Only the booking date can be changed.</p>
+                <p>{rescheduleFlagged
+                  ? 'The truck for this booking is under repair or maintenance. The new date takes effect right away with no Admin approval, and the customer is emailed.'
+                  : 'Only the booking date can be changed.'}</p>
               </div>
 
               <section className="grid grid-cols-2 gap-4 rounded-xl border border-slate-200/70 bg-white p-4">
@@ -484,7 +501,7 @@ export default function Bookings() {
                 disabled={!rescheduleDate || rescheduleDate === toDateFilterValue(rescheduleBooking?.date)}
                 className="inline-flex h-10 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#141a6b] disabled:cursor-not-allowed disabled:border disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
               >
-                <CalendarDays size={16} aria-hidden="true" /> Save date
+                <CalendarDays size={16} aria-hidden="true" /> {rescheduleFlagged ? 'Reschedule now' : 'Save date'}
               </button>
             </footer>
           </div>
