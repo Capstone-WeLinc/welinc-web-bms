@@ -17,6 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Input } from '../../components/ui/Input';
 import { Label } from '../../components/ui/Label';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/Dropdown';
+import DuplicateFlag from '../../components/shared/DuplicateFlag';
+import { confirmDuplicate, useDuplicates } from '../../lib/duplicates';
 import { useCrewLeaveConflicts } from '../../hooks/useCrewLeaveConflicts';
 
 const GARAGES = ['Manila Hub', 'QC Depot', 'Cavite Branch', 'Laguna Branch'];
@@ -146,6 +148,8 @@ export default function OperationsScheduling() {
     return map;
   }, [schedules]);
 
+  const { duplicates } = useDuplicates();
+
   async function handleAssign() {
     if (!assignTarget) return;
     const allTouched = { time: true, vehicle: true, driver: true, garage: true, deliveryType: true, helpers: true };
@@ -154,6 +158,7 @@ export default function OperationsScheduling() {
       toast.error('Please complete all required assignment fields');
       return;
     }
+    if (!(await confirmDuplicate(duplicates[assignTarget.id]))) return;
     setAssigning(true);
     try {
       await api.put(`/scheduling/${assignTarget.id}/assign`, {
@@ -278,7 +283,7 @@ export default function OperationsScheduling() {
                     const team = s.team || (driver ? driver.fullName : null);
                     return (
                       <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                        <td className="min-w-[190px] pr-6 px-3 py-2 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{/* A schedule carries its booking's number (spec bms/0042), so the whole booking list isn't needed */}{s.bookingNo ?? '-'}</td>
+                        <td className="min-w-[190px] pr-6 px-3 py-2 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{/* A schedule carries its booking's number (spec bms/0042), so the whole booking list isn't needed */}{s.bookingNo ?? '-'}<DuplicateFlag bookingId={s.id} others={duplicates[s.id]} /></td>
                         <td className="min-w-[160px] px-3 py-2 text-sm font-semibold text-slate-900">{s.client}</td>
                         <td className="min-w-[110px] px-3 py-2 text-sm text-slate-900 tabular-nums whitespace-nowrap">{s.date}</td>
                         <td className={`min-w-[110px] px-3 py-2 text-sm whitespace-nowrap ${truck ? 'text-slate-700' : 'text-slate-500'}`}>{truck || 'Not assigned'}</td>

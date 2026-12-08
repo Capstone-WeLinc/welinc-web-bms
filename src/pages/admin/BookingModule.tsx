@@ -1,5 +1,7 @@
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
+import DuplicateFlag from '../../components/shared/DuplicateFlag';
+import { useDuplicates } from '../../lib/duplicates';
 import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect } from 'react';
@@ -48,6 +50,7 @@ export default function Bookings() {
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const { repairs } = useAffectedRepairs();
+  const { duplicates } = useDuplicates();
   const paginated = list.items;
 
   const kpis = [
@@ -171,6 +174,7 @@ export default function Bookings() {
                   <td className="px-3 py-2 align-middle text-sm">
                     <StatusBadge status={normalizeBookingStatus(b.status)} size="xs" variant="outline" />
                     <RepairFlag trip={repairs[b.id]} />
+                    <DuplicateFlag bookingId={b.id} others={duplicates[b.id]} />
                   </td>
                   <td className="w-px whitespace-nowrap px-3 py-2 align-middle text-sm">
                     {/* Admin only views bookings here (spec bms/0021); one action, so no ⋮ menu (spec bms/0016) */}
