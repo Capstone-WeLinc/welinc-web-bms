@@ -30,7 +30,7 @@ export default function PageHeader({
           <Icon size={24} strokeWidth={1.8} />
         </div>
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-[var(--color-text-primary)] truncate">
+          <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text-primary)] truncate">
             {title}
           </h1>
           {subtitle && (

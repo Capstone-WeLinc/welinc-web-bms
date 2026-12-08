@@ -8,9 +8,15 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
-      // Spec bms/0031: Inter is the whole app's font, as in VRMS; the usual system fonts follow it.
+      // Spec bms/0070: the VRMS fonts and type scale.
       fontFamily: {
-        sans: ['Inter', ...defaultTheme.fontFamily.sans],
+        sans: ['"IBM Plex Sans"', ...defaultTheme.fontFamily.sans],
+        mono: ['"IBM Plex Mono"', ...defaultTheme.fontFamily.mono],
+      },
+      fontSize: {
+        xs: ['0.8125rem', { lineHeight: '1.4' }],
+        lg: ['1rem', { lineHeight: '1.4' }],
+        xl: ['1rem', { lineHeight: '1.4' }],
       },
       colors: {
         background: 'hsl(var(--background))',
