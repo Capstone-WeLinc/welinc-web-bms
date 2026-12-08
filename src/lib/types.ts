@@ -56,6 +56,7 @@ export interface Booking {
   service: string;
   date: string;
   status: BookingStatus;
+  rescheduleApprovalRequired?: boolean;
   amount: string | number;
   /** Amount the client paid before the trip; deducted from the balance in Post-Service. */
   downpayment?: string | number | null;

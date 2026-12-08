@@ -2,11 +2,13 @@ import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
 import type { ApiCrew, ApiVehicle, ApiSchedule, ApiJobOrder } from '../../lib/api-shapes';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
+import DatePicker from '../../components/ui/DatePicker';
 import ModalHeader from '../../components/ui/ModalHeader';
 import TotalRow from '../../components/shared/TotalRow';
 import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Search,
   Eye,
@@ -22,6 +24,7 @@ import { exportReportPdf } from '../../lib/documents/reportExport';
 import { useApp } from '../../contexts/AppContext';
 import { buildJobOrderPdf, deduplicateAddress, formatJobOrderDate, formatJobOrderTime, loadJobOrderLogo } from '../../lib/documents/jobOrderDocument';
 import { api } from '../../lib/api';
+import { PreTripInspectionReview } from '../../components/operations/PreTripInspectionReview';
 import { formatPhoneLocal } from '../../lib/phone';
 import { withPostService } from '../../lib/job-order';
 import { usePagedList } from '../../lib/paged-list';
@@ -77,22 +80,24 @@ function normalizeJobOrderStatus(status: string): string {
 }
 
 export default function OperationsJobOrder() {
+  const navigate = useNavigate();
   const [schedules, setSchedules] = useState<ScheduleEntry[]>([]);
   const [vehicles, setVehicles] = useState<ApiVehicle[]>([]);
   const [drivers, setDrivers] = useState<ApiCrew[]>([]);
   const [helpers, setHelpers] = useState<ApiCrew[]>([]);
   const { user } = useApp();
   const [search, setSearch] = useState('');
+  const [serviceDateFilter, setServiceDateFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Distributed'>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
   const [viewJobOrder, setViewJobOrder] = useState<JobOrder | null>(null);
   const { crewConflicts } = useCrewLeaveConflicts();
 
-  // Spec bms/0042: one page at a time from the server, with the search, status filter and the three counts.
+  // Spec bms/0042: one page at a time from the server, with the search, status and service-date filters.
   // Each row carries its booking; its amount and payment status come from its own post-service record.
   const list = usePagedList<ApiJobOrder & { booking?: Booking }, { total: number; pending: number; distributed: number }>(
-    '/job-order/page', { status: statusFilter, search }, currentPage, rowsPerPage, { total: 0, pending: 0, distributed: 0 },
+    '/job-order/page', { status: statusFilter, search, date: serviceDateFilter }, currentPage, rowsPerPage, { total: 0, pending: 0, distributed: 0 },
     () => toast.error('Failed to load job orders'),
   );
   const { impacts: vmmsImpacts, error: vmmsImpactsError } = useVmmsImpactMap(
@@ -137,15 +142,15 @@ export default function OperationsJobOrder() {
     return () => { mounted = false; };
   }, []);
 
-  /** Every job order the search and status filter match, with its booking and payment (the PDF report). */
+  /** Every job order the search, status and service-date filters match, with its booking and payment. */
   async function allFiltered() {
-    const { data } = await api.get<{ items: (ApiJobOrder & { booking?: Booking })[] }>('/job-order/page', { params: { status: statusFilter, search, page: 1, pageSize: 'all' } });
+    const { data } = await api.get<{ items: (ApiJobOrder & { booking?: Booking })[] }>('/job-order/page', { params: { status: statusFilter, search, date: serviceDateFilter, page: 1, pageSize: 'all' } });
     return withPostService(data.items);
   }
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter]);
+  }, [search, statusFilter, serviceDateFilter]);
 
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
@@ -249,7 +254,7 @@ export default function OperationsJobOrder() {
     };
   }
 
-  /** The job orders currently shown (search and status filter applied), as a PDF report. */
+  /** The job orders currently shown (search, status and service-date filters applied), as a PDF report. */
   async function exportPdf() {
     const filtered = await allFiltered().catch(() => null);
     if (!filtered) {
@@ -282,10 +287,11 @@ export default function OperationsJobOrder() {
       await exportReportPdf({
         reportName: 'Job Order Report',
         fileStem: 'job-order-report',
-        period: 'All job orders',
+        period: serviceDateFilter ? `Service date: ${serviceDateFilter}` : 'All job orders',
         filters: [
           { label: 'Status', value: statusFilter === 'All' ? 'All statuses' : statusFilter },
           ...(search.trim() ? [{ label: 'Search', value: search.trim() }] : []),
+          ...(serviceDateFilter ? [{ label: 'Service date', value: serviceDateFilter }] : []),
         ],
         generatedBy: user?.fullName || 'Operations',
         generatedAt: new Date(),
@@ -408,6 +414,24 @@ export default function OperationsJobOrder() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="job-order-service-date" className="text-sm font-medium text-slate-600 dark:text-slate-300">Service date</label>
+            <DatePicker
+              id="job-order-service-date"
+              value={serviceDateFilter}
+              onChange={setServiceDateFilter}
+              placeholder="All dates"
+              className="w-[190px]"
+              popover
+            />
+            {serviceDateFilter && (
+              <button
+                type="button"
+                onClick={() => setServiceDateFilter('')}
+                className="h-11 rounded-lg px-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+              >
+                Clear date
+              </button>
+            )}
             <StatusFilter options={['All', 'Pending', 'Distributed'] as const} value={statusFilter} onChange={setStatusFilter} />
             <button type="button" onClick={() => { void exportPdf(); }} className="inline-flex h-11 w-fit items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
               PDF
@@ -580,6 +604,16 @@ export default function OperationsJobOrder() {
                     <JobOrderSectionTitle>Payment details</JobOrderSectionTitle>
                     <div className="mt-3"><BookingCostSummary booking={booking} total={details.totalAmount} /></div>
                   </section>}
+                  {booking?.id ? (
+                    <PreTripInspectionReview
+                      bookingUuid={booking.id}
+                      vehicleLabel={details.vehiclePlate}
+                      onReassign={() => {
+                        setViewJobOrder(null);
+                        navigate('/operations/scheduling', { state: { assignBookingId: booking.id } });
+                      }}
+                    />
+                  ) : null}
                 </div>
               </div>
             );

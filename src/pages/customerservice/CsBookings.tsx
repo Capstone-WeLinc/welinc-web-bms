@@ -109,8 +109,10 @@ export default function Bookings() {
     { label: 'Cancelled', value: list.counts.cancelled, color: '#94a3b8', icon: XCircle },
   ];
 
-  // Spec bms/0067: a booking flagged because its truck is out is moved right away; any other still needs Admin approval.
-  const rescheduleFlagged = !!rescheduleBooking && normalizeBookingStatus(rescheduleBooking.status) === 'Needs Reschedule';
+  // Spec bms/0067: truck-out bookings move directly; inspection handoffs still require Admin approval.
+  const rescheduleFlagged = !!rescheduleBooking
+    && normalizeBookingStatus(rescheduleBooking.status) === 'Needs Reschedule'
+    && !rescheduleBooking.rescheduleApprovalRequired;
 
   async function handleReschedule() {
     if (!rescheduleBooking || !rescheduleDate) return;
@@ -280,6 +282,7 @@ export default function Bookings() {
   useEffect(() => {
     const status = searchParams.get('status');
     const date = searchParams.get('date');
+    const rescheduleBookingNo = searchParams.get('rescheduleBookingNo');
     if (status && STATUS_FILTERS.includes(status as BookingFilter)) {
       setStatusFilter(status as BookingFilter);
     } else {
@@ -291,7 +294,27 @@ export default function Bookings() {
     const validTo = to && /^\d{4}-\d{2}-\d{2}$/.test(to) ? to : '';
     setDateFrom(validDate);
     setDateTo(validDate || validTo);
+    if (rescheduleBookingNo) {
+      setSearch(rescheduleBookingNo);
+      setCurrentPage(1);
+    }
   }, [searchParams]);
+
+  useEffect(() => {
+    const bookingNo = searchParams.get('rescheduleBookingNo');
+    if (!bookingNo) return;
+    const booking = list.items.find((item) => item.bookingNo === bookingNo);
+    if (!booking || normalizeBookingStatus(booking.status) !== 'Needs Reschedule') return;
+
+    setRescheduleBooking(booking);
+    setRescheduleDate(toDateFilterValue(booking.date));
+    setSearch('');
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('rescheduleBookingNo');
+      return next;
+    }, { replace: true });
+  }, [list.items, searchParams, setSearchParams]);
 
   function handleStatusFilterClick(status: BookingFilter) {
     setStatusFilter(status);
@@ -466,9 +489,11 @@ export default function Bookings() {
             <div className="space-y-3 overflow-y-auto bg-[#f1f4fa] p-4">
               <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
                 <Info size={16} className="shrink-0" aria-hidden="true" />
-                <p>{rescheduleFlagged
-                  ? 'The truck for this booking is under repair or maintenance. The new date takes effect right away with no Admin approval, and the customer is emailed.'
-                  : 'Only the booking date can be changed.'}</p>
+                <p>{rescheduleBooking?.rescheduleApprovalRequired
+                  ? 'This booking was flagged after a failed pre-trip inspection. The date change must be approved by Admin before it takes effect.'
+                  : rescheduleFlagged
+                    ? 'The truck for this booking is under repair or maintenance. The new date takes effect right away with no Admin approval, and the customer is emailed.'
+                    : 'Only the booking date can be changed.'}</p>
               </div>
 
               <section className="grid grid-cols-2 gap-4 rounded-xl border border-slate-200/70 bg-white p-4">
