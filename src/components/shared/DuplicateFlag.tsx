@@ -46,7 +46,10 @@ export default function DuplicateFlag({ bookingId, others, onDismissed }: { book
                 <p>{other.client}</p>
                 <p>{other.date}{other.preferredTime ? `, ${other.preferredTime}` : ''}</p>
                 <p className="break-words">{other.pickupAddress}</p>
-                <p className="break-words text-slate-600">{[other.contact, other.email].filter(Boolean).join(' · ')}</p>
+                <p className="flex flex-wrap gap-x-4 gap-y-1">
+                  {other.contact && <a href={`tel:${other.contact.replace(/[^\d+]/g, '')}`} className="font-medium text-[#1a1f6e] underline">{other.contact}</a>}
+                  {other.email && <a href={`mailto:${other.email}?subject=${encodeURIComponent(`Your booking ${other.bookingNo}`)}`} className="break-all font-medium text-[#1a1f6e] underline">{other.email}</a>}
+                </p>
                 {onDismissed && (
                   <button type="button" disabled={busy} onClick={() => void dismiss(other.id)}
                     className="mt-3 inline-flex h-10 items-center rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
