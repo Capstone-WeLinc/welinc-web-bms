@@ -1,5 +1,6 @@
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
+import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 import DuplicateFlag from '../../components/shared/DuplicateFlag';
 import { useDuplicates } from '../../lib/duplicates';
 import DateRangeFilter from '../../components/ui/DateRangeFilter';
@@ -47,6 +48,8 @@ export default function Bookings() {
   const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; needsReschedule: number; rescheduled: number; completed: number; cancelled: number }>(
     '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, needsReschedule: 0, rescheduled: 0, completed: 0, cancelled: 0 },
   );
+  // Spec bms/0074: why a booking has to move
+  const { impacts: truckNotes } = useVmmsImpactMap(list.items.map(item => item.id));
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const { repairs } = useAffectedRepairs();
@@ -173,6 +176,9 @@ export default function Bookings() {
                   <td className="px-3 py-2 align-middle text-sm">
                     <StatusBadge status={normalizeBookingStatus(b.status)} size="xs" variant="outline" />
                     <RepairFlag trip={repairs[b.id]} />
+                    {b.status === 'Needs Reschedule' && truckNotes[b.id] && (
+                      <span className="mt-1 block max-w-[220px] text-xs text-rose-700">{truckNotes[b.id].reason}</span>
+                    )}
                     <DuplicateFlag bookingId={b.id} others={duplicates[b.id]} />
                   </td>
                   <td className="w-px whitespace-nowrap px-3 py-2 align-middle text-sm">
