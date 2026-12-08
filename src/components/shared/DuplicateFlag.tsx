@@ -57,14 +57,14 @@ export default function DuplicateFlag({ bookingId, others, onDismissed, onReques
                     <div className="col-span-2"><dt className="text-slate-500">Pickup address</dt><dd className="break-words font-semibold">{other.pickupAddress}</dd></div>
                   </dl>
                 </Card>
-                <Card title="Contact client">
+                {onDismissed && <Card title="Contact client">
                   {other.email ? (
                     <a href={`mailto:${other.email}?subject=${encodeURIComponent(`Your booking ${other.bookingNo}`)}`}
                       className="inline-flex min-h-10 max-w-full items-center break-all rounded-lg bg-[#1a1f6e] px-4 py-2 font-semibold text-white hover:bg-[#141a6b]">
                       Email {other.email}
                     </a>
                   ) : <p className="text-slate-500">No email on this booking.</p>}
-                </Card>
+                </Card>}
                 {(onDismissed || onRequestCancel) && (
                   <div className="flex flex-wrap justify-end gap-3">
                     {onDismissed && (
