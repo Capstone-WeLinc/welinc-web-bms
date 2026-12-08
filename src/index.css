@@ -3,14 +3,11 @@
 @tailwind utilities;
 
 table thead th {
-  /* Spec bms/0070: the VRMS table header (light, 13px medium, normal case) */
-  background-color: #f6f7fb !important;
-  color: #334155 !important;
+  background-color: #0b0f4a;
+  color: #ffffff !important;
   font-size: 0.8125rem;
-  font-weight: 500 !important;
-  text-transform: none !important;
-  letter-spacing: normal !important;
-  border-bottom: 1px solid #eef1f6;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 /*
@@ -40,13 +37,17 @@ table.rdp-month_grid tr {
 }
 
 .approval-data-table thead th {
+  background-color: #0b0f4a !important;
   padding: 0.5rem 0.75rem;
   font-size: 0.8125rem;
-  text-align: left;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  vertical-align: middle;
 }
 
 .approval-data-table tbody td {
-  border-bottom: 1px solid #eef1f6;
+  border-bottom: 1px solid #dde4ef;
   padding: 0.5rem 0.75rem;
   vertical-align: middle;
   font-size: 0.875rem;

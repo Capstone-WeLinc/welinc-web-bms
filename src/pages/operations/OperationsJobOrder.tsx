@@ -422,10 +422,10 @@ export default function OperationsJobOrder() {
       <div className="!mt-0 rounded-none border border-slate-200 bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-800">
         <div className="overflow-x-auto">
           <table className="min-w-[1100px] w-full table-auto text-sm">
-            <thead>
+            <thead className="bg-[#1a1f6e]">
               <tr>
-                {['Job order no.', 'Booking no.', 'Client', 'Date', 'Truck', 'Driver', 'Total amount', 'Payment', 'Status', 'Actions'].map((col) => (
-                  <th key={col} className="px-3 py-2 text-left text-xs font-semibold">
+                {['JOB ORDER NO.', 'BOOKING NO.', 'CLIENT', 'DATE', 'TRUCK', 'DRIVER', 'TOTAL AMOUNT', 'PAYMENT', 'STATUS', 'ACTIONS'].map((col) => (
+                  <th key={col} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">
                     {col}
                   </th>
                 ))}

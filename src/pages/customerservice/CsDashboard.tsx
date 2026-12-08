@@ -172,10 +172,10 @@ export default function CsDashboard() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] table-auto text-sm">
-              <thead>
+              <thead className="bg-[#1a1f6e]">
                 <tr>
-                  {['Booking no.', 'Client', 'Service date', 'Amount', 'Status'].map(column => (
-                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold">{column}</th>
+                  {['BOOKING NO.', 'CLIENT', 'SERVICE DATE', 'AMOUNT', 'STATUS'].map(column => (
+                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">{column}</th>
                   ))}
                 </tr>
               </thead>

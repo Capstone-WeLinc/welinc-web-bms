@@ -203,7 +203,7 @@ export default function CrewManagement() {
             <table className="w-full min-w-[960px] table-auto text-sm">
               <thead>
                 <tr className="bg-[#1a1f6e]">
-                  {headings.map(heading => <th key={heading} scope="col" className={`whitespace-nowrap px-3 py-2 text-xs font-semibold ${heading === 'Actions' ? 'text-center' : 'text-left'}`}>{heading}</th>)}
+                  {headings.map(heading => <th key={heading} scope="col" className={`whitespace-nowrap px-3 py-2 text-xs font-semibold uppercase tracking-wide text-white ${heading === 'Actions' ? 'text-center' : 'text-left'}`}>{heading}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

@@ -358,23 +358,23 @@ export default function CsDailySales() {
       <div className="rounded-none border border-slate-200 bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-800">
         <div className="overflow-x-auto">
           <table className="min-w-[1000px] w-full table-auto text-sm">
-            <thead>
+            <thead className="bg-[#1a1f6e]">
               <tr>
                 {[
-                  'Date',
-                  'Client',
-                  'Amount',
-                  'Cash',
+                  'DATE',
+                  'CLIENT',
+                  'AMOUNT',
+                  'CASH',
                   'BDO',
-                  'GCash',
-                  'Xendit',
-                  'Date of payment',
-                  'Invoice no.',
-                  'Action',
+                  'GCASH',
+                  'XENDIT',
+                  'DATE OF PAYMENT',
+                  'INVOICE NO.',
+                  'ACTION',
                 ].map((col) => (
                   <th
                     key={col}
-                    className="px-3 py-2 text-left text-xs font-semibold"
+                    className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white"
                   >
                     {col}
                   </th>

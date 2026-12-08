@@ -559,15 +559,15 @@ export default function CsPostService() {
       <div className="!mt-0 overflow-hidden rounded-none border border-slate-200 bg-white">
         <div className="overflow-x-auto">
           <table key={filter} className="w-full text-sm">
-            <thead>
+            <thead className="bg-[#1a1f6e] text-white">
               <tr>
-                <th className="px-3 py-2 text-left text-xs font-semibold">Booking No.</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold">Client</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold">Service Date</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold">Payment</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold">Amount Paid</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold">Status</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold">Actions</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Booking No.</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Client</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Service Date</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Payment</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Amount Paid</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Status</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Actions</th>
               </tr>
             </thead>
 

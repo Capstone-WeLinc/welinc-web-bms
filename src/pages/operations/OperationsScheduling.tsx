@@ -257,10 +257,10 @@ export default function OperationsScheduling() {
         <div className="rounded-none border border-slate-200 bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-800">
           <div className="overflow-x-auto">
             <table className="min-w-[1100px] w-full table-auto text-sm">
-              <thead>
+              <thead className="bg-[#1a1f6e]">
                 <tr>
-                  {['Booking no.', 'Client', 'Service date', 'Truck', 'Team', 'Pickup address', 'Delivery address', 'Branch', 'Delivery type', 'Status', 'Actions'].map((col) => (
-                    <th key={col} className="px-3 py-2 text-left text-xs font-semibold">
+                  {['BOOKING NO.', 'CLIENT', 'SERVICE DATE', 'TRUCK', 'TEAM', 'PICKUP ADDRESS', 'DELIVERY ADDRESS', 'BRANCH', 'DELIVERY TYPE', 'STATUS', 'ACTIONS'].map((col) => (
+                    <th key={col} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">
                       {col}
                     </th>
                   ))}

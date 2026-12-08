@@ -585,17 +585,17 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             <table className="min-w-[1100px] w-full table-auto text-sm">
               <thead>
                 <tr className="bg-[#1a1f6e]">
-                  <th className="px-3 py-2 text-left font-semibold">Booking No.</th>
-                  <th className="px-3 py-2 text-left font-semibold">Client</th>
-                  <th className="px-3 py-2 text-left font-semibold">Service Date</th>
-                  <th className="px-3 py-2 text-left font-semibold">Truck</th>
-                  <th className="px-3 py-2 text-left font-semibold">Team</th>
-                  <th className="px-3 py-2 text-left font-semibold">Pickup Address</th>
-                  <th className="px-3 py-2 text-left font-semibold">Delivery Address</th>
-                  <th className="px-3 py-2 text-left font-semibold">Branch</th>
-                  <th className="px-3 py-2 text-left font-semibold">Delivery Type</th>
-                  <th className="px-3 py-2 text-left font-semibold">Status</th>
-                  <th className="px-3 py-2 text-left font-semibold">Actions</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Booking No.</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Client</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Service Date</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Truck</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Team</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Pickup Address</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Delivery Address</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Branch</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Delivery Type</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Status</th>
+                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

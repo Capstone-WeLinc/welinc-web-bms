@@ -651,22 +651,22 @@ export default function AdminSalesReport() {
           {isYearly ? (
             /* YEARLY REPORT TABLE VIEW */
             <table className="min-w-[1100px] w-full table-auto text-sm">
-              <thead>
+              <thead className="bg-[#1a1f6e]">
                 <tr>
                   {[
-                    'Date',
-                    'Inhouse',
-                    'Subcontract',
-                    'Cash',
+                    'DATE',
+                    'INHOUSE',
+                    'SUBCONTRACT',
+                    'CASH',
                     'BDO',
-                    'GCash',
-                    'Xendit',
-                    'Total sales',
-                    'Action',
+                    'GCASH',
+                    'XENDIT',
+                    'TOTAL SALES',
+                    'ACTION',
                   ].map((col) => (
                     <th
                       key={col}
-                      className="px-3 py-2 text-left text-xs font-semibold whitespace-nowrap"
+                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap"
                     >
                       {col}
                     </th>
@@ -745,10 +745,10 @@ export default function AdminSalesReport() {
           ) : isPeriodSummary ? (
             /* WEEKLY / MONTHLY AGGREGATED TABLE VIEW */
             <table className="min-w-[1100px] w-full table-auto text-sm">
-              <thead>
+              <thead className="bg-[#1a1f6e]">
                 <tr>
-                  {['Date', 'Inhouse', 'Subcontract', 'Cash', 'BDO', 'GCash', 'Xendit', 'Total sales', 'Action'].map((col) => (
-                    <th key={col} className="px-3 py-2 text-left text-xs font-semibold whitespace-nowrap">
+                  {['DATE', 'INHOUSE', 'SUBCONTRACT', 'CASH', 'BDO', 'GCASH', 'XENDIT', 'TOTAL SALES', 'ACTION'].map((col) => (
+                    <th key={col} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap">
                       {col}
                     </th>
                   ))}
@@ -799,23 +799,23 @@ export default function AdminSalesReport() {
           ) : (
             /* DAILY TABLE VIEW */
             <table className="min-w-[1100px] w-full table-auto text-sm">
-              <thead>
+              <thead className="bg-[#1a1f6e]">
                 <tr>
                   {[
-                    'Date',
-                    'Client',
-                    'Amount',
-                    'Cash',
+                    'DATE',
+                    'CLIENT',
+                    'AMOUNT',
+                    'CASH',
                     'BDO',
-                    'GCash',
-                    'Xendit',
-                    'Date of payment',
-                    'Invoice no.',
-                    'Action',
+                    'GCASH',
+                    'XENDIT',
+                    'DATE OF PAYMENT',
+                    'INVOICE NO.',
+                    'ACTION',
                   ].map((col) => (
                     <th
                       key={col}
-                      className="px-3 py-2 text-left text-xs font-semibold whitespace-nowrap"
+                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap"
                     >
                       {col}
                     </th>
@@ -1016,7 +1016,7 @@ export default function AdminSalesReport() {
               </div>
               <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                 <table className="min-w-[900px] w-full text-sm">
-                  <thead><tr>{['Date','Client','Booking','Booking amount','Add-ons','Total','Cash','BDO','GCash','Xendit','Paid on','Invoice','Action'].map((label) => <th key={label} className="px-3 py-2 text-left text-xs">{label}</th>)}</tr></thead>
+                  <thead className="bg-[#1a1f6e] text-white"><tr>{['Date','Client','Booking','Booking amount','Add-ons','Total','Cash','BDO','GCash','Xendit','Paid on','Invoice','Action'].map((label) => <th key={label} className="px-3 py-2 text-left text-xs uppercase">{label}</th>)}</tr></thead>
                   <tbody className="divide-y divide-slate-100">{selectedReport.items.map((item) => <tr key={item.id}>
                     <td className="px-3 py-2">{item.date}</td><td className="px-3 py-2">{item.clientName}</td><td className="px-3 py-2 font-mono font-medium">{item.bookingNo || item.bookingId}</td>
                     <td className="px-3 py-2">{item.bookingAmount ? formatMonthlySummaryMoney(item.bookingAmount) : '—'}</td><td className="px-3 py-2">{item.addOnAmount ? formatMonthlySummaryMoney(item.addOnAmount) : '—'}</td><td className="px-3 py-2">{formatMonthlySummaryMoney(item.amount || item.totalDailySales)}</td><td className="px-3 py-2">{formatMonthlySummaryMoney(item.cashPayment)}</td>
