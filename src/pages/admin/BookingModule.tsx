@@ -47,7 +47,7 @@ export default function Bookings() {
   // Spec bms/0041: one page at a time from the server, with the filters and status counts.
   const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; needsReschedule: number; rescheduled: number; completed: number; cancelled: number }>(
     '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, needsReschedule: 0, rescheduled: 0, completed: 0, cancelled: 0 },
-  );
+  );
   // Spec bms/0074: why a booking has to move
   const { impacts: truckNotes } = useVmmsImpactMap(list.items.map(item => item.id));
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
