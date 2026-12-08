@@ -57,7 +57,7 @@
     "dompurify": "3.5.1",
     "embla-carousel-react": "^8.6.0",
     "exceljs": "^4.4.0",
-    "framer-motion": "^12.23.12",
+    "framer-motion": "^15.0.1",
     "input-otp": "^1.4.2",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
