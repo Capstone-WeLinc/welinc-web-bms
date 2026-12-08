@@ -8,7 +8,7 @@ import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { useState, useEffect, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Eye, XCircle, AlertTriangle, CheckCircle, Plus, MoreVertical, CalendarDays, Printer, Pencil, ShieldCheck, Info, Clock3 } from 'lucide-react';
+import { Search, Eye, XCircle, AlertTriangle, CheckCircle, Plus, MoreVertical, CalendarDays, Printer, Pencil, Info, Clock3 } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import type { Booking, BookingStatus } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
@@ -107,7 +107,6 @@ export default function Bookings() {
   const kpis = [
     { label: 'For Plotting', value: list.counts.forPlotting, color: '#f59e0b', icon: CalendarDays },
     { label: 'Assigned', value: list.counts.assigned, color: '#6366f1', icon: Clock3 },
-    { label: 'For Verification', value: list.counts.forVerification, color: '#8b5cf6', icon: ShieldCheck },
     { label: 'Needs Reschedule', value: list.counts.needsReschedule, color: '#e11d48', icon: CalendarDays },
     { label: 'Rescheduled', value: list.counts.rescheduled, color: '#06b6d4', icon: CalendarDays },
     { label: 'Completed', value: list.counts.completed, color: '#10b981', icon: CheckCircle },

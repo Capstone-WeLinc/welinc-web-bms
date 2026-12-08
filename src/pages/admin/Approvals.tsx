@@ -53,7 +53,7 @@ export default function Approvals() {
   const filter = APPROVAL_FILTER_OPTIONS.find(option => option.value === searchParams.get('type'))?.value ?? 'all';
   const overdueOnly = view === 'waiting' && searchParams.get('overdue') === 'true';
   const [items, setItems] = useState<ApprovalItem[]>([]);
-  const [counts, setCounts] = useState<ApprovalCounts>(ZERO_COUNTS);
+  const [counts, setCounts] = useState<ApprovalCounts & { view?: View }>(ZERO_COUNTS);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -78,11 +78,11 @@ export default function Approvals() {
         : { type: filter, subtype: subtype || undefined, overdue: overdueOnly ? 'true' : undefined, from: dateFrom || undefined, to: dateTo || undefined, search: search || undefined, page, limit };
       const [listResponse, countResponse] = await Promise.all([
         api.get<PageResult>('/approvals', { params }),
-        api.get<ApprovalCounts>('/approvals/counts'),
+        api.get<ApprovalCounts>('/approvals/counts', { params: view === 'history' ? { status: 'history' } : undefined }),
       ]);
       setItems(listResponse.data.items ?? []);
       setTotal(listResponse.data.total ?? 0);
-      setCounts(countResponse.data ?? ZERO_COUNTS);
+      setCounts({ ...(countResponse.data ?? ZERO_COUNTS), view });
     } catch {
       setError(true);
       if (!quiet) toast.error('Unable to load approvals.');
@@ -124,18 +124,20 @@ export default function Approvals() {
 
   // Pending: everything still waiting for Admin. Its click shows the whole Needs action list.
   const cards = useMemo(() => [
-    { key: 'all', label: 'Pending', value: counts.total, tone: 'bg-orange-50 text-orange-600', icon: Clock3 },
+    { key: 'all', label: view === 'history' ? 'All decided' : 'Pending', value: counts.total, tone: 'bg-orange-50 text-orange-600', icon: Clock3 },
     { key: 'booking', label: 'Reschedules & cancellations', value: counts.booking, tone: 'bg-indigo-50 text-indigo-700', icon: FileCheck2 },
     { key: 'refund', label: 'Refund requests', value: counts.refund, tone: 'bg-red-50 text-red-700', icon: Coins },
     { key: 'crew', label: 'Leave Request', value: counts.crew, tone: 'bg-purple-50 text-purple-700', icon: UserRoundMinus },
-  ], [counts]);
+  // Until the new tab's counts arrive, show none rather than the other tab's
+  ].map((card) => ({ ...card, value: counts.view === view ? card.value : '-' })), [counts, view]);
 
   // The date range sits in the header, so it stays put when switching tabs or cards.
   // Switching tabs also closes the open request, so a Needs action panel never reopens as a History modal.
   const resetFilters = () => { setSubtype(''); setDecision(''); setPage(1); closePanel(); };
-  /** Cards always open the Needs action tab, filtered to what they count. */
-  const showWaiting = (key: string) => {
-    setSearchParams(key === 'overdue' ? { overdue: 'true' } : key === 'all' ? {} : { type: key });
+  /** A card filters the tab you are on to what it counts. */
+  const showCard = (key: string) => {
+    const tabParams: Record<string, string> = view === 'history' ? { view: 'history' } : {};
+    setSearchParams(key === 'overdue' ? { overdue: 'true' } : key === 'all' ? tabParams : { ...tabParams, type: key });
     resetFilters();
   };
   const chooseView = (next: View) => { setSearchParams(next === 'history' ? { view: 'history' } : {}); resetFilters(); };
@@ -208,7 +210,7 @@ export default function Approvals() {
       {tab('waiting', 'Needs action', Clock3)}
       {tab('history', 'History', History)}
     </div>
-    <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3 2xl:gap-4">{cards.map(({ key, ...card }) => <SummaryCard key={key} {...card} onClick={() => showWaiting(key)} />)}</div>
+    <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3 2xl:gap-4">{cards.map(({ key, ...card }) => <SummaryCard key={key} {...card} onClick={() => showCard(key)} />)}</div>
 
     {/* The table and, when a request is open, its side panel (as in the design). */}
     <div className="flex items-start gap-4">
@@ -225,7 +227,7 @@ export default function Approvals() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {overdueOnly && <button type="button" onClick={() => showWaiting('all')} aria-label="Show all requests that need action" className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-sm font-medium text-red-700"><AlarmClock size={15} aria-hidden="true" />Overdue only<X size={14} aria-hidden="true" /></button>}
+            {overdueOnly && <button type="button" onClick={() => showCard('all')} aria-label="Show all requests that need action" className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-sm font-medium text-red-700"><AlarmClock size={15} aria-hidden="true" />Overdue only<X size={14} aria-hidden="true" /></button>}
             {view === 'history' && <StatusFilter options={DECISION_OPTIONS} value={decision} onChange={value => { setDecision(value); setPage(1); }} allValue="" allLabel="All Decisions" ariaLabel="Filter by decision" />}
             <StatusFilter options={APPROVAL_FILTER_OPTIONS} value={filter} onChange={chooseFilter} allValue="all" allLabel="All Requests" ariaLabel="Filter approvals" />
             {filter === 'booking' && <StatusFilter
