@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { changeOwnPassword } from './api';
 import { apiMessage } from './errors';
 import { passwordCheckFailure } from './passwordCheck';

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Wrench } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { api } from '../../lib/api';
 import { apiProblem } from '../../lib/api-shapes';
 import { expediteState, repairDate, type ActiveRepair, type AffectedTrip, type Expedite } from '../../lib/repairs';
@@ -83,7 +83,7 @@ export function RepairPanel({ vehicleId, jobOrderNumber, onClose }: { vehicleId:
       : !repair ? <p className="text-slate-500">No open repair.</p>
         : (
           <dl className="grid grid-cols-2 gap-x-5 gap-y-3">
-            <div><dt className="text-xs text-slate-500">Ticket</dt><dd>{repair.repairTicketNumber}</dd></div>
+            <div><dt className="text-xs text-slate-500">Ticket</dt><dd className="font-mono font-medium">{repair.repairTicketNumber}</dd></div>
             <div><dt className="text-xs text-slate-500">Status</dt><dd>{repair.repairStatusLabel}</dd></div>
             <div><dt className="text-xs text-slate-500">Issues done</dt><dd>{repair.issuesResolved} of {repair.issuesTotal}</dd></div>
             <div><dt className="text-xs text-slate-500">Expected back</dt><dd>{repairDate(repair.expectedReturnAt)}</dd></div>
@@ -95,7 +95,7 @@ export function RepairPanel({ vehicleId, jobOrderNumber, onClose }: { vehicleId:
     <ul className="divide-y divide-slate-100">
       {expedites.map((item) => (
         <li key={item.requestId} className="py-2 first:pt-0 last:pb-0">
-          <p className="font-medium">{item.jobOrderNumber} · {expediteState(item)}</p>
+          <p className="font-medium"><span className="font-mono">{item.jobOrderNumber}</span> · {expediteState(item)}</p>
           <p className="break-words text-slate-600">{item.reason}</p>
           {item.decisionReason && <p className="text-slate-600">VRMS: {item.decisionReason}</p>}
           {item.decision === 'ACCEPTED' && item.expectedReturnAt && <p className="text-slate-600">New expected date: {repairDate(item.expectedReturnAt)}</p>}

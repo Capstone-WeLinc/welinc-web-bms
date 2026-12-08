@@ -17,7 +17,7 @@ import {
   FileText,
   FileSpreadsheet,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { exportPostServiceExcel, toPostServiceExcelDate } from '../../lib/documents/postServiceExcel';
@@ -559,15 +559,15 @@ export default function CsPostService() {
       <div className="!mt-0 overflow-hidden rounded-none border border-slate-200 bg-white">
         <div className="overflow-x-auto">
           <table key={filter} className="w-full text-sm">
-            <thead className="bg-[#1a1f6e] text-white">
+            <thead>
               <tr>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Booking No.</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Client</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Service Date</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Payment</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Amount Paid</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Status</th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide">Actions</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold">Booking No.</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold">Client</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold">Service Date</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold">Payment</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold">Amount Paid</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold">Status</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold">Actions</th>
               </tr>
             </thead>
 
@@ -576,7 +576,7 @@ export default function CsPostService() {
                 const statusLabel = getCustomerServiceStatus(booking);
                 return (
                   <tr key={`${filter}-${booking.bookingId || booking.id}`} className="hover:bg-slate-50">
-                    <td className="px-3 py-2 font-medium text-slate-800">{booking.bookingNo || '-'}</td>
+                    <td className="px-3 py-2 font-mono font-medium text-slate-800">{booking.bookingNo || '-'}</td>
                     <td className="px-3 py-2 text-slate-900">{booking.client}</td>
                     <td className="px-3 py-2 text-slate-500">{booking.date || '-'}</td>
                     <td className="px-3 py-2">

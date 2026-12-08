@@ -212,10 +212,10 @@ export default function OperationsDashboard() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] table-auto text-sm">
-              <thead className="bg-[#1a1f6e]">
+              <thead>
                 <tr>
-                  {['JOB ORDER NO.', 'SERVICE DATE', 'CLIENT', 'TRUCK', 'DRIVER', 'STATUS'].map(column => (
-                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">{column}</th>
+                  {['Job order no.', 'Service date', 'Client', 'Truck', 'Driver', 'Status'].map(column => (
+                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold">{column}</th>
                   ))}
                 </tr>
               </thead>
@@ -228,7 +228,7 @@ export default function OperationsDashboard() {
                   const serviceDate = toDateKey(order.serviceDate);
                   return (
                     <tr key={order.id} className="transition-colors hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums text-slate-900">{order.jobOrderNo || order.id}</td>
+                      <td className="whitespace-nowrap px-3 py-2 font-mono font-medium text-slate-900">{order.jobOrderNo || order.id}</td>
                       <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-900">
                         <span className="inline-flex flex-wrap items-center gap-2">
                           {formatJobOrderDate(serviceDate)}

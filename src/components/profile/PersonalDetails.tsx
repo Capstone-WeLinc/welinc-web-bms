@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { MailCheck, MailQuestion } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { useAuthStore } from '../../store/authStore';
 import { cancelEmailChange, updateOwnProfile, type ManagedUser } from './api';
 import ChangeEmailDialog from './ChangeEmailDialog';

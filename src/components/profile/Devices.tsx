@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Monitor, Smartphone } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { confirm } from '../shared/confirm/confirm';
 import { endMySession, listMySessions, type SessionView } from './api';
 import { apiMessage } from './errors';

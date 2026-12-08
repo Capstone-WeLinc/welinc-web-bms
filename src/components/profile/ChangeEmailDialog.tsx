@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
+import { OTPInput as InputOTP, REGEXP_ONLY_DIGITS } from 'input-otp';
 import { cancelEmailChange, startEmailChange, verifyEmailChange, type ManagedUser } from './api';
 import { emailChangeFailure } from './emailChange';
 import { emailChangeSchema, emailCodeSchema, type EmailChangeValues, type EmailCodeValues } from './profileSchemas';
@@ -185,13 +186,16 @@ export default function ChangeEmailDialog({
           <Controller control={codeForm.control} name="code" render={({ field, fieldState }) => (
             <Field label="Code" required error={fieldState.error?.message}>
               {(props) => (
-                <Input {...field} {...props} inputMode="numeric" autoComplete="one-time-code" maxLength={CODE_LENGTH} autoFocus disabled={busy}
-                  onChange={(event) => {
-                    const code = event.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH);
-                    field.onChange(code);
-                    // The sixth digit sends it, as in VRMS
-                    if (code.length === CODE_LENGTH) void codeForm.handleSubmit(verify)();
-                  }} />
+                <InputOTP {...field} {...props} maxLength={CODE_LENGTH} pattern={REGEXP_ONLY_DIGITS} autoComplete="one-time-code" autoFocus disabled={busy}
+                  // The sixth digit sends it, as in VRMS
+                  onComplete={() => void codeForm.handleSubmit(verify)()}
+                  containerClassName="flex items-center gap-2 has-[:disabled]:opacity-50"
+                  render={({ slots }) => slots.map((slot, index) => (
+                    <div key={index} className={`relative flex size-11 items-center justify-center rounded-lg border bg-white text-base font-medium tabular-nums md:size-10 ${fieldState.error ? 'border-[#b42318]' : slot.isActive ? 'border-[#1a1f6e] ring-1 ring-inset ring-[#1a1f6e]' : 'border-slate-300'}`}>
+                      {slot.char}
+                      {slot.hasFakeCaret && <span aria-hidden="true" className="pointer-events-none absolute h-4 w-px animate-pulse bg-[#0f172a]" />}
+                    </div>
+                  ))} />
               )}
             </Field>
           )} />

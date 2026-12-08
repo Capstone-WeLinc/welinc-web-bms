@@ -118,7 +118,7 @@ export default function ActivityLogs() {
             <table className="w-full min-w-[900px] table-auto text-sm">
               <thead>
                 <tr className="bg-[#1a1f6e]">
-                  {headings.map(heading => <th key={heading} scope="col" className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">{heading}</th>)}
+                  {headings.map(heading => <th key={heading} scope="col" className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold">{heading}</th>)}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

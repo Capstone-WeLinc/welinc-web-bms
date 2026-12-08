@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { exportReportPdf } from '../../lib/documents/reportExport';
 import { useApp } from '../../contexts/AppContext';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import PageHeader from '../../components/pageheader/Pageheader';
 import type { DailySalesEntry } from '../../lib/types';
 import { api } from '../../lib/api';
@@ -358,23 +358,23 @@ export default function CsDailySales() {
       <div className="rounded-none border border-slate-200 bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-800">
         <div className="overflow-x-auto">
           <table className="min-w-[1000px] w-full table-auto text-sm">
-            <thead className="bg-[#1a1f6e]">
+            <thead>
               <tr>
                 {[
-                  'DATE',
-                  'CLIENT',
-                  'AMOUNT',
-                  'CASH',
+                  'Date',
+                  'Client',
+                  'Amount',
+                  'Cash',
                   'BDO',
-                  'GCASH',
-                  'XENDIT',
-                  'DATE OF PAYMENT',
-                  'INVOICE NO.',
-                  'ACTION',
+                  'GCash',
+                  'Xendit',
+                  'Date of payment',
+                  'Invoice no.',
+                  'Action',
                 ].map((col) => (
                   <th
                     key={col}
-                    className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white"
+                    className="px-3 py-2 text-left text-xs font-semibold"
                   >
                     {col}
                   </th>
@@ -407,7 +407,7 @@ export default function CsDailySales() {
                     </td>
                     <td className="px-3 py-2">
                       <p className="font-semibold text-slate-900 dark:text-white">{entry.clientName}</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">{entry.bookingNo || '-'}</p>
+                      <p className="font-mono text-sm font-medium text-slate-500 dark:text-slate-400">{entry.bookingNo || '-'}</p>
                     </td>
                     <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                       {entry.amount}

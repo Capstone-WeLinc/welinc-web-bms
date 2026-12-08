@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { useSystemRoleLabel } from '../../lib/systemRoleNames';
 import Avatar from './Avatar';
 import { removeOwnPicture, uploadOwnPicture } from './api';

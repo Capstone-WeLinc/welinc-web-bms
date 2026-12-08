@@ -17,7 +17,7 @@ import {
   Calculator,
   History,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { api } from '../../lib/api';
 import type { DailySalesEntry } from '../../lib/types';
 import {
@@ -651,22 +651,22 @@ export default function AdminSalesReport() {
           {isYearly ? (
             /* YEARLY REPORT TABLE VIEW */
             <table className="min-w-[1100px] w-full table-auto text-sm">
-              <thead className="bg-[#1a1f6e]">
+              <thead>
                 <tr>
                   {[
-                    'DATE',
-                    'INHOUSE',
-                    'SUBCONTRACT',
-                    'CASH',
+                    'Date',
+                    'Inhouse',
+                    'Subcontract',
+                    'Cash',
                     'BDO',
-                    'GCASH',
-                    'XENDIT',
-                    'TOTAL SALES',
-                    'ACTION',
+                    'GCash',
+                    'Xendit',
+                    'Total sales',
+                    'Action',
                   ].map((col) => (
                     <th
                       key={col}
-                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap"
+                      className="px-3 py-2 text-left text-xs font-semibold whitespace-nowrap"
                     >
                       {col}
                     </th>
@@ -745,10 +745,10 @@ export default function AdminSalesReport() {
           ) : isPeriodSummary ? (
             /* WEEKLY / MONTHLY AGGREGATED TABLE VIEW */
             <table className="min-w-[1100px] w-full table-auto text-sm">
-              <thead className="bg-[#1a1f6e]">
+              <thead>
                 <tr>
-                  {['DATE', 'INHOUSE', 'SUBCONTRACT', 'CASH', 'BDO', 'GCASH', 'XENDIT', 'TOTAL SALES', 'ACTION'].map((col) => (
-                    <th key={col} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap">
+                  {['Date', 'Inhouse', 'Subcontract', 'Cash', 'BDO', 'GCash', 'Xendit', 'Total sales', 'Action'].map((col) => (
+                    <th key={col} className="px-3 py-2 text-left text-xs font-semibold whitespace-nowrap">
                       {col}
                     </th>
                   ))}
@@ -799,23 +799,23 @@ export default function AdminSalesReport() {
           ) : (
             /* DAILY TABLE VIEW */
             <table className="min-w-[1100px] w-full table-auto text-sm">
-              <thead className="bg-[#1a1f6e]">
+              <thead>
                 <tr>
                   {[
-                    'DATE',
-                    'CLIENT',
-                    'AMOUNT',
-                    'CASH',
+                    'Date',
+                    'Client',
+                    'Amount',
+                    'Cash',
                     'BDO',
-                    'GCASH',
-                    'XENDIT',
-                    'DATE OF PAYMENT',
-                    'INVOICE NO.',
-                    'ACTION',
+                    'GCash',
+                    'Xendit',
+                    'Date of payment',
+                    'Invoice no.',
+                    'Action',
                   ].map((col) => (
                     <th
                       key={col}
-                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white whitespace-nowrap"
+                      className="px-3 py-2 text-left text-xs font-semibold whitespace-nowrap"
                     >
                       {col}
                     </th>
@@ -853,7 +853,7 @@ export default function AdminSalesReport() {
                             {entry.clientName}
                           </p>
                           <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {entry.bookingNo || entry.traceNo || '-'}
+                            <span className="font-mono font-medium">{entry.bookingNo || entry.traceNo || '-'}</span>
                           </p>
                         </td>
 
@@ -960,7 +960,7 @@ export default function AdminSalesReport() {
                           <div key={item.id} className="flex items-end justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
                             <div className="min-w-0">
                               <p className="truncate text-sm font-medium text-slate-900">{item.clientName || '—'}</p>
-                              <p className="truncate text-sm text-slate-600">{item.bookingNo || item.traceNo || '—'}</p>
+                              <p className="truncate font-mono text-sm font-medium text-slate-600">{item.bookingNo || item.traceNo || '—'}</p>
                             </div>
                             <div className="flex shrink-0 flex-col items-end">
                               <p className="text-sm text-slate-600">{item.date}</p>
@@ -1016,9 +1016,9 @@ export default function AdminSalesReport() {
               </div>
               <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
                 <table className="min-w-[900px] w-full text-sm">
-                  <thead className="bg-[#1a1f6e] text-white"><tr>{['Date','Client','Booking','Booking amount','Add-ons','Total','Cash','BDO','GCash','Xendit','Paid on','Invoice','Action'].map((label) => <th key={label} className="px-3 py-2 text-left text-xs uppercase">{label}</th>)}</tr></thead>
+                  <thead><tr>{['Date','Client','Booking','Booking amount','Add-ons','Total','Cash','BDO','GCash','Xendit','Paid on','Invoice','Action'].map((label) => <th key={label} className="px-3 py-2 text-left text-xs">{label}</th>)}</tr></thead>
                   <tbody className="divide-y divide-slate-100">{selectedReport.items.map((item) => <tr key={item.id}>
-                    <td className="px-3 py-2">{item.date}</td><td className="px-3 py-2">{item.clientName}</td><td className="px-3 py-2">{item.bookingNo || item.bookingId}</td>
+                    <td className="px-3 py-2">{item.date}</td><td className="px-3 py-2">{item.clientName}</td><td className="px-3 py-2 font-mono font-medium">{item.bookingNo || item.bookingId}</td>
                     <td className="px-3 py-2">{item.bookingAmount ? formatMonthlySummaryMoney(item.bookingAmount) : '—'}</td><td className="px-3 py-2">{item.addOnAmount ? formatMonthlySummaryMoney(item.addOnAmount) : '—'}</td><td className="px-3 py-2">{formatMonthlySummaryMoney(item.amount || item.totalDailySales)}</td><td className="px-3 py-2">{formatMonthlySummaryMoney(item.cashPayment)}</td>
                     <td className="px-3 py-2">{formatMonthlySummaryMoney(item.bdoPayment)}</td><td className="px-3 py-2">{formatMonthlySummaryMoney(item.gcashPayment)}</td>
                     <td className="px-3 py-2">{formatMonthlySummaryMoney(item.xenditPayment)}</td><td className="px-3 py-2">{item.dateOfPayment || '—'}</td><td className="px-3 py-2">{item.traceNo || '—'}</td>

@@ -172,10 +172,10 @@ export default function CsDashboard() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] table-auto text-sm">
-              <thead className="bg-[#1a1f6e]">
+              <thead>
                 <tr>
-                  {['BOOKING NO.', 'CLIENT', 'SERVICE DATE', 'AMOUNT', 'STATUS'].map(column => (
-                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">{column}</th>
+                  {['Booking no.', 'Client', 'Service date', 'Amount', 'Status'].map(column => (
+                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold">{column}</th>
                   ))}
                 </tr>
               </thead>
@@ -186,7 +186,7 @@ export default function CsDashboard() {
                   <tr><td colSpan={5} className="px-3 py-12 text-center text-slate-500">No bookings received yet.</td></tr>
                 ) : view.latest.map(booking => (
                   <tr key={booking.id} className="transition-colors hover:bg-slate-50">
-                    <td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums text-slate-900">{booking.bookingNo || '-'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono font-medium text-slate-900">{booking.bookingNo || '-'}</td>
                     <td className="px-3 py-2 text-slate-900">{booking.client}</td>
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-900">{serviceDate(booking) ? formatJobOrderDate(serviceDate(booking)) : '-'}</td>
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-900">{formatBookingAmount(booking.amount)}</td>

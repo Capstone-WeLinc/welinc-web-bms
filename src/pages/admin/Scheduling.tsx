@@ -9,7 +9,7 @@ import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { UserCheck, Truck, CalendarCheck, CalendarClock, CalendarDays, Search, ClipboardList, Eye, Pencil, Clock3, Warehouse, PackageCheck, TruckIcon, ContactRound, UsersRound, TriangleAlert, MoreVertical, Check, Plus, X, Info } from 'lucide-react';
 import { api } from '../../lib/api';
 import { normalizeBookingStatus } from '../../lib/booking';
@@ -585,17 +585,17 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             <table className="min-w-[1100px] w-full table-auto text-sm">
               <thead>
                 <tr className="bg-[#1a1f6e]">
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Booking No.</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Client</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Service Date</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Truck</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Team</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Pickup Address</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Delivery Address</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Branch</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Delivery Type</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Status</th>
-                  <th className="px-3 py-2 text-left font-semibold text-white uppercase tracking-wide">Actions</th>
+                  <th className="px-3 py-2 text-left font-semibold">Booking No.</th>
+                  <th className="px-3 py-2 text-left font-semibold">Client</th>
+                  <th className="px-3 py-2 text-left font-semibold">Service Date</th>
+                  <th className="px-3 py-2 text-left font-semibold">Truck</th>
+                  <th className="px-3 py-2 text-left font-semibold">Team</th>
+                  <th className="px-3 py-2 text-left font-semibold">Pickup Address</th>
+                  <th className="px-3 py-2 text-left font-semibold">Delivery Address</th>
+                  <th className="px-3 py-2 text-left font-semibold">Branch</th>
+                  <th className="px-3 py-2 text-left font-semibold">Delivery Type</th>
+                  <th className="px-3 py-2 text-left font-semibold">Status</th>
+                  <th className="px-3 py-2 text-left font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -606,7 +606,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                   return (
                     <tr key={s.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-3 py-2 align-middle">
-                        <span className="inline-block min-w-[190px] pr-6 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{s.bookingNo ?? '-'}</span>
+                        <span className="inline-block min-w-[190px] pr-6 text-sm font-mono font-medium text-slate-900 whitespace-nowrap">{s.bookingNo ?? '-'}</span>
                       </td>
                       <td className="px-3 py-2 align-middle">
                         <span className="min-w-[160px] text-sm font-semibold text-slate-900 truncate block">{s.client}</span>

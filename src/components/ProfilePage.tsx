@@ -1,7 +1,7 @@
 // The same page as VRMS "My profile" (spec bms/0070). Every call goes to the shared welinc-auth
 // profile routes, so no BMS backend is involved.
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import { useAuthStore } from '../store/authStore';
 import AccountSummary from './profile/AccountSummary';
 import { getCurrentUser, type CurrentUser, type ManagedUser } from './profile/api';

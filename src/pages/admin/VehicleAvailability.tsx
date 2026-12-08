@@ -864,7 +864,7 @@ function VehicleDetails({ vehicle, onClose }: { vehicle: VehicleAvailabilityReco
                 {upcoming.length > 0 ? <ul className="mt-3 divide-y divide-slate-100">
                   {upcoming.map((entry, index) => <li key={`${entry.bookingNumber}-${index}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                     <div className="w-[92px] shrink-0"><p className="text-sm font-semibold text-[#1a1f6e]">{entry.date || '-'}</p><p className="text-xs text-slate-500">{entry.time || '-'}</p></div>
-                    <p className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900">{entry.bookingNumber}</p>
+                    <p className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-slate-900">{entry.bookingNumber}</p>
                     {entry.locationCode && <span className="shrink-0 rounded-full border border-slate-300 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">{entry.locationCode}</span>}
                   </li>)}
                 </ul> : <div className="py-5 text-center">

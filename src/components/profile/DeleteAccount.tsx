@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { isAxiosError } from 'axios';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { confirm } from '../shared/confirm/confirm';
 import { cancelDeletionRequest, getOwnDeletionRequest, requestAccountDeletion, verifyPassword, type DeletionRequest } from './api';
 import { DELETION_REASON_MAX, DELETION_STEPS, deleteAccountSchema, deletionCardState, formatManilaDay, type DeleteAccountValues } from './accountDeletion';

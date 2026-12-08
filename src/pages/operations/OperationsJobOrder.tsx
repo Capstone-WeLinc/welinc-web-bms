@@ -17,7 +17,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { BookingCostSummary, buildCostLines, loadMaterialPrices } from '../../components/booking/CostSummary';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { exportReportPdf } from '../../lib/documents/reportExport';
 import { useApp } from '../../contexts/AppContext';
 import { buildJobOrderPdf, deduplicateAddress, formatJobOrderDate, formatJobOrderTime, loadJobOrderLogo } from '../../lib/documents/jobOrderDocument';
@@ -422,10 +422,10 @@ export default function OperationsJobOrder() {
       <div className="!mt-0 rounded-none border border-slate-200 bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-800">
         <div className="overflow-x-auto">
           <table className="min-w-[1100px] w-full table-auto text-sm">
-            <thead className="bg-[#1a1f6e]">
+            <thead>
               <tr>
-                {['JOB ORDER NO.', 'BOOKING NO.', 'CLIENT', 'DATE', 'TRUCK', 'DRIVER', 'TOTAL AMOUNT', 'PAYMENT', 'STATUS', 'ACTIONS'].map((col) => (
-                  <th key={col} className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">
+                {['Job order no.', 'Booking no.', 'Client', 'Date', 'Truck', 'Driver', 'Total amount', 'Payment', 'Status', 'Actions'].map((col) => (
+                  <th key={col} className="px-3 py-2 text-left text-xs font-semibold">
                     {col}
                   </th>
                 ))}
@@ -444,8 +444,8 @@ export default function OperationsJobOrder() {
                   const conflicts = getCrewConflicts(jo);
                   return (
                   <tr key={jo.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                    <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">{jo.jobOrderNo || '—'}</td>
-                    <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">{jo.bookingNo ?? '-'}</td>
+                    <td className="px-3 py-2 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">{jo.jobOrderNo || '—'}</td>
+                    <td className="px-3 py-2 font-mono font-medium text-slate-900 dark:text-slate-300 whitespace-nowrap">{jo.bookingNo ?? '-'}</td>
                     <td className="px-3 py-2 text-slate-900 dark:text-slate-300">{jo.client}</td>
                     <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">{schedule?.date || booking?.date || jo.serviceDate}</td>
                     <td className="px-3 py-2 text-slate-900 dark:text-slate-300 whitespace-nowrap">{jo.truck && jo.truck !== '-' ? jo.truck : getVehicleLabel(schedule)}</td>

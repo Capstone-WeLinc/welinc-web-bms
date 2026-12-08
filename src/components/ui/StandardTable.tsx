@@ -41,11 +41,11 @@ export const tableShellClasses =
 export const tableClasses =
   "w-full border-collapse text-left text-sm text-[#141827]";
 export const tableHeadClasses =
-  "bg-[#030848] text-white";
+  "bg-[#f6f7fb] text-[#334155]";
 export const tableHeaderCellClasses =
-  "px-3 py-2 text-xs font-bold uppercase tracking-wide align-middle";
+  "px-3 py-2 text-xs font-medium align-middle";
 export const tableCellClasses =
-  "border-b border-[#dde4ef] px-3 py-2 align-middle text-sm";
+  "border-b border-[#eef1f6] px-3 py-2 align-middle text-sm";
 export const tableRowClasses =
   "transition-colors hover:bg-[#f8fafc]";
 export const checkboxClasses =
@@ -508,7 +508,7 @@ export function DataTable<T>({
             <tr>
               <td
                 colSpan={columns.length}
-                className={`border-b border-[#dde4ef] px-3 text-center text-sm text-[#70747c] ${
+                className={`border-b border-[#eef1f6] px-3 text-center text-sm text-[#70747c] ${
                   density === "compact" ? "py-5" : "py-8"
                 }`}
               >
