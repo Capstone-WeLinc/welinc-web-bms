@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Label } from '../../components/ui/Label';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/Dropdown';
 import { useVmmsImpactMap } from '../../lib/vmms-impacts';
-import ScheduleCalendar, { DeliveryTypeBadge, formatScheduleAddress, needsReschedule, rescheduleReason, ScheduleStatusBadge, toDateKey, type ScheduleCrew } from '../../components/scheduling/ScheduleCalendar';
+import ScheduleCalendar, { DeliveryTypeBadge, formatScheduleAddress, needsReschedule, rescheduleReason, ScheduleStatusBadge, toDateKey, type MaintenanceBlock, type ScheduleCrew } from '../../components/scheduling/ScheduleCalendar';
 
 
 const GARAGES = ['Manila Hub', 'QC Depot', 'Cavite Branch', 'Laguna Branch'];
@@ -192,6 +192,13 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   // Spec bms/0060: the exact cause (under repair, under maintenance, retired) of each flagged booking.
   const { impacts } = useVmmsImpactMap(schedules.filter(s => s.bookingStatus === 'Needs Reschedule').map(s => s.id).slice(0, 500));
   const truckReasons = Object.fromEntries(Object.values(impacts).map(impact => [impact.bookingUuid, impact.reason]));
+  // Spec bms/0072: confirmed VMMS maintenance, shown on the calendar
+  const [maintenanceBlocks, setMaintenanceBlocks] = useState<MaintenanceBlock[]>([]);
+  useEffect(() => {
+    api.get<{ items: MaintenanceBlock[] }>('/scheduling/maintenance-blocks')
+      .then(response => setMaintenanceBlocks(response.data?.items ?? []))
+      .catch(() => setMaintenanceBlocks([]));
+  }, []);
   const paginated = filtered.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
 
   // Reset to page 1 when search or filter changes
@@ -719,6 +726,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             onView={openView}
             onAssign={openAssign}
             truckReasons={truckReasons}
+            maintenanceBlocks={maintenanceBlocks}
             layout="split"
           />
         )}
