@@ -1,5 +1,7 @@
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
+import DuplicateFlag from '../../components/shared/DuplicateFlag';
+import { useDuplicates } from '../../lib/duplicates';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import ModalHeader from '../../components/ui/ModalHeader';
@@ -94,6 +96,7 @@ export default function Bookings() {
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const { repairs } = useAffectedRepairs();
+  const { duplicates, reload: reloadDuplicates } = useDuplicates();
   const paginated = list.items;
 
   const kpis = [
@@ -386,6 +389,12 @@ export default function Bookings() {
                   <td className="px-3 py-2 align-middle text-sm">
                     <StatusBadge status={normalizeBookingStatus(b.status)} size="xs" variant="outline" />
                     <RepairFlag trip={repairs[b.id]} />
+                    <DuplicateFlag bookingId={b.id} others={duplicates[b.id]} onDismissed={() => void reloadDuplicates()}
+                      onRequestCancel={(other) => {
+                        if (pendingChangeIds.has(other.id)) { toast.error(`${other.bookingNo} already has a request waiting for Admin.`); return; }
+                        // The cancel dialog needs only the id and booking number
+                        setCancelModal(other as unknown as Booking); setCancelReason('Duplicate booking');
+                      }} />
                   </td>
                   <td className="w-px whitespace-nowrap px-3 py-2 align-middle text-sm">
                     <DropdownMenu>

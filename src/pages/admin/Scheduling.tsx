@@ -1,5 +1,7 @@
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
+import DuplicateFlag from '../../components/shared/DuplicateFlag';
+import { confirmDuplicate, useDuplicates } from '../../lib/duplicates';
 import type { ApiBooking, ApiVehicle } from '../../lib/api-shapes';
 import { apiProblem } from '../../lib/api-shapes';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
@@ -186,6 +188,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
   const { repairs } = useAffectedRepairs();
+  const { duplicates } = useDuplicates();
   // Spec bms/0060: the exact cause (under repair, under maintenance, retired) of each flagged booking.
   const { impacts } = useVmmsImpactMap(schedules.filter(s => s.bookingStatus === 'Needs Reschedule').map(s => s.id).slice(0, 500));
   const truckReasons = Object.fromEntries(Object.values(impacts).map(impact => [impact.bookingUuid, impact.reason]));
@@ -479,6 +482,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       payload.helperIds = helpers;
       payload.travelConfirmed = travelConfirmed;
 
+      if (!(await confirmDuplicate(duplicates[assignTarget.id]))) return;
+
       await api.put(`/scheduling/${assignTarget.id}/assign`, payload);
       await loadSchedules();
       await refreshCrewConflicts();
@@ -641,6 +646,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                         <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} flagged={s.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[s.id]} />
                         {truckReasons[s.id] && <span className="mt-1 block max-w-[220px] text-xs text-rose-700">{truckReasons[s.id]}</span>}
                         <RepairFlag trip={repairs[s.id]} />
+                        <DuplicateFlag bookingId={s.id} others={duplicates[s.id]} />
                         {conflicts.length > 0 && (
                           <span title={conflictMessagesForSchedule(s).join('\n')} className="mt-1 block w-fit whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
                             Reassignment required
