@@ -1,3 +1,4 @@
+import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
 import DuplicateFlag from '../../components/shared/DuplicateFlag';
@@ -30,6 +31,8 @@ import { usePagedList } from '../../lib/paged-list';
 import { normalizeBookingStatus, formatBookingAmount, downpaymentChanged, downpaymentError, downpaymentValue } from '../../lib/booking';
 
 type BookingFilter = BookingStatus | 'All';
+
+const MAINTENANCE_CLASH = 'Clashes with maintenance';
 
 const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'For Verification', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
 
@@ -93,6 +96,8 @@ export default function Bookings() {
   const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; needsReschedule: number; rescheduled: number; completed: number; cancelled: number }>(
     '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, needsReschedule: 0, rescheduled: 0, completed: 0, cancelled: 0 },
   );
+  // Spec bms/0072: why a booking clashes with VMMS maintenance
+  const { impacts: maintenanceImpacts } = useVmmsImpactMap(list.items.map(item => item.id));
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const { repairs } = useAffectedRepairs();
@@ -412,6 +417,9 @@ export default function Bookings() {
                   <td className="px-3 py-2 align-middle text-sm">
                     <StatusBadge status={normalizeBookingStatus(b.status)} size="xs" variant="outline" />
                     <RepairFlag trip={repairs[b.id]} />
+                    {maintenanceImpacts[b.id]?.reason.startsWith(MAINTENANCE_CLASH) && (
+                      <span className="mt-1 block max-w-[220px] text-xs text-rose-700">{maintenanceImpacts[b.id].reason}</span>
+                    )}
                     <DuplicateFlag bookingId={b.id} others={duplicates[b.id]} onDismissed={() => void reloadDuplicates()}
                       onRequestCancel={(other) => {
                         if (pendingChangeIds.has(other.id)) { toast.error(`${other.bookingNo} already has a request waiting for Admin.`); return; }

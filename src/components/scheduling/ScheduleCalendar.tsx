@@ -123,6 +123,10 @@ export function DeliveryTypeBadge({ type }: { type: 'Inhouse' | 'Subcon' }) {
   );
 }
 
+/** Spec bms/0072: confirmed VMMS maintenance on a truck. */
+export type MaintenanceBlock = { id: string; plateNumber: string; startDate: string; endDate: string; workOrderNumber: string };
+const maintenanceLabel = (block: MaintenanceBlock) => `Maintenance scheduled (VMMS ${block.workOrderNumber})`;
+
 export type ScheduleCrew = { truck: string; truckMissing: boolean; driver: string; helpers: string; garage: string };
 
 type Props = {
@@ -139,6 +143,7 @@ type Props = {
   layout?: 'combined' | 'split';
   /** Why each flagged booking's truck is unavailable, by booking id. */
   truckReasons?: Record<string, string>;
+  maintenanceBlocks?: MaintenanceBlock[];
 };
 
 const iconButtonClass = 'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30';
@@ -166,7 +171,8 @@ function DetailGroup({ title, children }: { title: string; children: ReactNode }
 const readableService = (value: string) => (value === value.toUpperCase() ? value.charAt(0) + value.slice(1).toLowerCase() : value);
 
 /** Month overview with a readable agenda for the selected day. Shared by Admin and Operations. */
-export default function ScheduleCalendar({ schedules, year, month, onMonthChange, canAssign, getCrew, getConflicts = () => [], onView, onAssign, layout = 'combined', truckReasons = {} }: Props) {
+export default function ScheduleCalendar({ schedules, year, month, onMonthChange, canAssign, getCrew, getConflicts = () => [], onView, onAssign, layout = 'combined', truckReasons = {}, maintenanceBlocks = [] }: Props) {
+  const blocksOn = (dateKey: string) => maintenanceBlocks.filter(block => block.startDate <= dateKey && dateKey <= block.endDate);
   const split = layout === 'split';
   const today = localDateKey(new Date());
   const monthPrefix = `${year}-${pad2(month + 1)}`;
@@ -269,6 +275,11 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                     )}
                   </div>
                   <div className="mt-1 hidden space-y-1 sm:block">
+                    {blocksOn(dateKey).map(block => (
+                      <span key={block.id} title={`${block.plateNumber}: ${maintenanceLabel(block)}`} className="block truncate rounded-md border-l-[3px] border-slate-500 bg-slate-100 px-1.5 py-1 text-[10px] font-semibold text-slate-700">
+                        {block.plateNumber} maintenance
+                      </span>
+                    ))}
                     {entries.slice(0, MAX_ENTRIES_IN_CELL).map(entry => {
                       const conflicts = getConflicts(entry);
                       return <button
@@ -307,6 +318,12 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
           {activeHeading}
           <span className="ml-2 font-normal normal-case tracking-normal text-slate-600">{pluralBookings(activeEntries.length)}</span>
         </h3>
+
+        {blocksOn(activeDate).map(block => (
+          <p key={block.id} className="rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-800">
+            <span className="font-semibold">{block.plateNumber}:</span> {maintenanceLabel(block)}
+          </p>
+        ))}
 
         {activeEntries.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/70 bg-white px-4 py-10 text-center shadow-sm">
