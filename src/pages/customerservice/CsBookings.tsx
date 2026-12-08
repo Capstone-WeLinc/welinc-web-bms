@@ -96,7 +96,7 @@ export default function Bookings() {
   const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; needsReschedule: number; rescheduled: number; completed: number; cancelled: number }>(
     '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, needsReschedule: 0, rescheduled: 0, completed: 0, cancelled: 0 },
   );
-  // Spec bms/0072: why a booking clashes with VMMS maintenance
+  // Specs bms/0072 and 0074: why a booking has to move (VMMS maintenance or the truck itself)
   const { impacts: maintenanceImpacts } = useVmmsImpactMap(list.items.map(item => item.id));
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
@@ -416,7 +416,7 @@ export default function Bookings() {
                   <td className="px-3 py-2 align-middle text-sm">
                     <StatusBadge status={normalizeBookingStatus(b.status)} size="xs" variant="outline" />
                     <RepairFlag trip={repairs[b.id]} />
-                    {maintenanceImpacts[b.id]?.reason.startsWith(MAINTENANCE_CLASH) && (
+                    {maintenanceImpacts[b.id] && (b.status === 'Needs Reschedule' || maintenanceImpacts[b.id].reason.startsWith(MAINTENANCE_CLASH)) && (
                       <span className="mt-1 block max-w-[220px] text-xs text-rose-700">{maintenanceImpacts[b.id].reason}</span>
                     )}
                     <DuplicateFlag bookingId={b.id} others={duplicates[b.id]} onDismissed={() => void reloadDuplicates()}
