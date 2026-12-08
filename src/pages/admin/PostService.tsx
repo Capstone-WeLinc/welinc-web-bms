@@ -6,7 +6,7 @@ import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect } from 'react';
 import { Search, Eye, MoreVertical, CheckCircle2, User as UserIcon, TriangleAlert, FileText, FileSpreadsheet, ClipboardList, Clock3 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { exportPostServiceExcel, toPostServiceExcelDate } from '../../lib/documents/postServiceExcel';
@@ -199,7 +199,7 @@ export default function PostService() {
             <tbody className="divide-y divide-slate-100">
               {paginated.map((b) => (
                 <tr key={`${filter}-${b.bookingId || b.id}`} className="hover:bg-slate-50">
-                  <td className="px-3 py-2 font-medium text-slate-800">{b.bookingNo || '-'}</td>
+                  <td className="px-3 py-2 font-mono font-medium text-slate-800">{b.bookingNo || '-'}</td>
                   <td className="px-3 py-2 text-slate-900">{b.client}</td>
                   <td className="px-3 py-2 text-slate-500">{formatDate(b.date)}</td>
                   <td className="px-3 py-2">

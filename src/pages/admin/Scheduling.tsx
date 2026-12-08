@@ -11,7 +11,7 @@ import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { UserCheck, Truck, CalendarCheck, CalendarClock, CalendarDays, Search, ClipboardList, Eye, Pencil, Clock3, Warehouse, PackageCheck, TruckIcon, ContactRound, UsersRound, TriangleAlert, MoreVertical, Check, Plus, X, Info } from 'lucide-react';
 import { api } from '../../lib/api';
 import { normalizeBookingStatus } from '../../lib/booking';
@@ -611,7 +611,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                   return (
                     <tr key={s.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-3 py-2 align-middle">
-                        <span className="inline-block min-w-[190px] pr-6 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{s.bookingNo ?? '-'}</span>
+                        <span className="inline-block min-w-[190px] pr-6 text-sm font-mono font-medium text-slate-900 whitespace-nowrap">{s.bookingNo ?? '-'}</span>
                       </td>
                       <td className="px-3 py-2 align-middle">
                         <span className="min-w-[160px] text-sm font-semibold text-slate-900 truncate block">{s.client}</span>

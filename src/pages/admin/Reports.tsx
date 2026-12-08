@@ -18,7 +18,7 @@ import { monthlyWindow } from '../../components/reports/monthly/monthlyReport.lo
 import { formatRange as formatOperationalRange, monthLabel, vehiclePercent, type OperationalReportData, type ResourcesSnapshotData } from '../../components/reports/operational/operationalReport.logic';
 import type { AiInsightsResponse, ForecastDashboard, ForecastHorizon } from '../../components/reports/forecast/types';
 import { formatRange as formatForecastRange, horizonOptions } from '../../components/reports/forecast/format';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { DayPicker, type DateRange } from 'react-day-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select';
 import {
@@ -1355,7 +1355,7 @@ function DailyReportLayout({
             <tbody>
               {pagedBookings.map((booking) => (
                 <tr key={booking.id} className={tableRowClasses}>
-                  <td className={`${tableCellClasses} whitespace-nowrap font-semibold`}>{booking.bookingNo ?? '-'}</td>
+                  <td className={`${tableCellClasses} whitespace-nowrap font-mono font-semibold`}>{booking.bookingNo ?? '-'}</td>
                   <td className={`${tableCellClasses} leading-snug`}>{booking.client}</td>
                   <td className={`${tableCellClasses} leading-snug`}>{booking.service}</td>
                   <td className={`${tableCellClasses} whitespace-nowrap tabular-nums`}>{formatTimeLabel(booking.preferredTime)}</td>

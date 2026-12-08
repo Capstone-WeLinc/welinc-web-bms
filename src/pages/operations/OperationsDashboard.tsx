@@ -228,7 +228,7 @@ export default function OperationsDashboard() {
                   const serviceDate = toDateKey(order.serviceDate);
                   return (
                     <tr key={order.id} className="transition-colors hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums text-slate-900">{order.jobOrderNo || order.id}</td>
+                      <td className="whitespace-nowrap px-3 py-2 font-mono font-medium text-slate-900">{order.jobOrderNo || order.id}</td>
                       <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-900">
                         <span className="inline-flex flex-wrap items-center gap-2">
                           {formatJobOrderDate(serviceDate)}

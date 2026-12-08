@@ -5,7 +5,7 @@ import ScheduleDetailsDialog from '../../components/shared/ScheduleDetailsDialog
 import TablePagination from '../../components/ui/TablePagination';
 import { useEffect, useMemo, useState } from 'react';
 import { Search, CalendarDays, List, Eye, Pencil, UserCheck, ChevronLeft, ChevronRight, MoreVertical, Plus, X } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { api } from '../../lib/api';
 import type { ScheduleEntry, Vehicle, Driver, Helper } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
@@ -283,7 +283,7 @@ export default function OperationsScheduling() {
                     const team = s.team || (driver ? driver.fullName : null);
                     return (
                       <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
-                        <td className="min-w-[190px] pr-6 px-3 py-2 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">{/* A schedule carries its booking's number (spec bms/0042), so the whole booking list isn't needed */}{s.bookingNo ?? '-'}<DuplicateFlag bookingId={s.id} others={duplicates[s.id]} /></td>
+                        <td className="min-w-[190px] pr-6 px-3 py-2 text-sm font-mono font-medium text-slate-900 whitespace-nowrap">{/* A schedule carries its booking's number (spec bms/0042), so the whole booking list isn't needed */}{s.bookingNo ?? '-'}<DuplicateFlag bookingId={s.id} others={duplicates[s.id]} /></td>
                         <td className="min-w-[160px] px-3 py-2 text-sm font-semibold text-slate-900">{s.client}</td>
                         <td className="min-w-[110px] px-3 py-2 text-sm text-slate-900 tabular-nums whitespace-nowrap">{s.date}</td>
                         <td className={`min-w-[110px] px-3 py-2 text-sm whitespace-nowrap ${truck ? 'text-slate-700' : 'text-slate-500'}`}>{truck || 'Not assigned'}</td>
