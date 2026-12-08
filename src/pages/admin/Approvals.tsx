@@ -1,6 +1,6 @@
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { api } from '../../lib/api';
 import PageHeader from '../../components/pageheader/Pageheader';
 import TablePagination from '../../components/ui/TablePagination';
@@ -178,7 +178,7 @@ export default function Approvals() {
       </td>}
       <td className="px-3 py-2 align-middle">
         <div className="min-w-0">
-          <p className="font-semibold text-slate-900">{item.bookingNo}</p>
+          <p className="font-mono font-semibold text-slate-900">{item.bookingNo}</p>
           <p className="max-w-[220px] truncate text-xs text-slate-500" title={item.summary}>{item.type === 'crew' ? shortDetails(item) : item.client}</p>
         </div>
       </td>

@@ -1,7 +1,7 @@
 import { apiProblem } from '../../lib/api-shapes';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import { Dialog, DialogContent } from '../ui/Dialog';
 import ModalHeader from '../ui/ModalHeader';
 import { DatePicker } from '../ui/DatePicker';

@@ -21,7 +21,7 @@ import {
 import DeleteConfirmModal from "../../components/shared/DeleteConfirmModal";
 import { DetailCard, ServiceDetailCards } from "../../components/services/ServiceDetails";
 import { detailLists } from "../../components/services/detailLists";
-import { toast } from "sonner";
+import { toast } from '../../lib/toast';
 import { api } from "../../lib/api";
 
 type Kind = "primary" | "additional" | "material";

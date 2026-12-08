@@ -28,7 +28,7 @@
 }
 
 /* Chart card headers: bold navy title, subtitle dark enough to read comfortably (about 7:1 on white). */
-.opr-card-title { margin: 0; font-size: 18px; line-height: 26px; font-weight: 700; color: var(--opr-text); letter-spacing: -0.01em; }
+.opr-card-title { margin: 0; font-size: 16px; line-height: 26px; font-weight: 700; color: var(--opr-text); letter-spacing: -0.01em; }
 .opr-card-subtitle { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: #475569; }
 
 /* 3) Chart cards */
@@ -55,7 +55,7 @@
   background: #fafbfe;
   text-align: center;
 }
-.opr-empty-title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 700; color: var(--opr-text); }
+.opr-empty-title { margin: 0; font-size: 14px; line-height: 22px; font-weight: 700; color: var(--opr-text); }
 .opr-empty-text { margin: 4px 0 0; max-width: 34rem; font-size: 14px; line-height: 20px; color: var(--opr-muted); }
 
 .opr-vehicles { margin: 14px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }

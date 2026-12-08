@@ -19,6 +19,8 @@
     "test:hosting": "npm run build:prod && playwright test -c playwright.hosting.config.ts"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
     "@hookform/resolvers": "^6.0.2",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.16",
@@ -109,6 +111,7 @@
   "overrides": {
     "exceljs": {
       "uuid": "11.1.1"
-    }
+    },
+    "unzipper": "^0.12.5"
   }
 }

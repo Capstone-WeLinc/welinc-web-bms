@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { exportReportPdf } from '../../lib/documents/reportExport';
 import { useApp } from '../../contexts/AppContext';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import PageHeader from '../../components/pageheader/Pageheader';
 import type { DailySalesEntry } from '../../lib/types';
 import { api } from '../../lib/api';
@@ -407,7 +407,7 @@ export default function CsDailySales() {
                     </td>
                     <td className="px-3 py-2">
                       <p className="font-semibold text-slate-900 dark:text-white">{entry.clientName}</p>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">{entry.bookingNo || '-'}</p>
+                      <p className="font-mono text-sm font-medium text-slate-500 dark:text-slate-400">{entry.bookingNo || '-'}</p>
                     </td>
                     <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                       {entry.amount}

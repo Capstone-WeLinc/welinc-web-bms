@@ -1,6 +1,6 @@
 import { ConfirmProvider } from './components/shared/confirm/ConfirmProvider';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'sonner';
+import AppToaster from './components/shared/AppToaster';
 import { useApp } from './contexts/AppContext';
 import Layout from './components/Sidebar';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -272,18 +272,7 @@ function App() {
 
         <Route path="*" element={<Navigate to={landingPath} replace />} />
       </Routes>
-      <Toaster
-        position="top-right"
-        richColors
-        // Spec bms/0031: sonner sets its own system font; take the app's (Inter) instead
-        style={{ fontFamily: 'inherit' }}
-        toastOptions={{
-          classNames: {
-            toast: 'border-2 border-emerald-400 bg-emerald-50 text-emerald-800 shadow-none',
-            success: 'border-emerald-400 bg-emerald-50 text-emerald-800',
-          },
-        }}
-      />
+      <AppToaster />
       </>
     </BrowserRouter>
   );

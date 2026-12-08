@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
+import { confirm } from '../shared/confirm/confirm';
 import { api } from '../../lib/api';
 
 type ReviewEvent = {
@@ -42,7 +43,7 @@ export default function WelincReviewPanel() {
   }
 
   async function release(event: ReviewEvent) {
-    if (!event.bookingUuid || !window.confirm('Release this un-distributed assignment for Welinc review? The booking will need a new assignment if you dismiss the update.')) return;
+    if (!event.bookingUuid || !(await confirm({ title: 'Release this assignment for Welinc review?', description: 'It is not distributed yet. The booking will need a new assignment if you dismiss the update.', confirmText: 'Release' }))) return;
     setBusy(event.eventId);
     try {
       await api.post(`/dispatch/assignments/${event.bookingUuid}/release`);

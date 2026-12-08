@@ -6,7 +6,7 @@ import ModalHeader from '../../components/ui/ModalHeader';
 import { useState, useEffect, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Eye, XCircle, AlertTriangle, CheckCircle, Plus, MoreVertical, CalendarDays, Printer, Pencil, ShieldCheck, Info, Clock3 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '../../lib/toast';
 import type { Booking, BookingStatus } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
 import TablePagination from '../../components/ui/TablePagination';
@@ -373,7 +373,7 @@ export default function Bookings() {
                 <tr key={b.id} className="hover:bg-slate-50 transition-colors">
                   <td className="w-px whitespace-nowrap px-3 py-2 pr-6 align-middle">
                     <div className="flex flex-col items-start gap-1">
-                      <span className="whitespace-nowrap text-sm font-medium tabular-nums text-slate-900">{b.bookingNo ?? '-'}</span>
+                      <span className="whitespace-nowrap font-mono text-sm font-medium text-slate-900">{b.bookingNo ?? '-'}</span>
                     </div>
                   </td>
                   <td className="px-3 py-2 align-middle">
