@@ -3,7 +3,8 @@ import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import ModalHeader from '../../components/ui/ModalHeader';
 import ScheduleDetailsDialog from '../../components/shared/ScheduleDetailsDialog';
 import TablePagination from '../../components/ui/TablePagination';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Search, CalendarDays, List, Eye, Pencil, UserCheck, ChevronLeft, ChevronRight, MoreVertical, Plus, X } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import { api } from '../../lib/api';
@@ -42,6 +43,9 @@ function getCalendarDays(year: number, month: number) {
 function pad2(n: number) { return String(n).padStart(2, '0'); }
 
 export default function OperationsScheduling() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const assignBookingId = (location.state as { assignBookingId?: string } | null)?.assignBookingId;
   const [schedules, setSchedules] = useState<ScheduleEntry[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [helpers, setHelpers] = useState<Helper[]>([]);
@@ -182,7 +186,7 @@ export default function OperationsScheduling() {
     }
   }
 
-  function openAssign(s: ScheduleEntry) {
+  const openAssign = useCallback((s: ScheduleEntry) => {
     setAssignTarget(s);
     setAssignTime(s.dispatchTime || '');
     setSelectedVehicle(s.vehicleId || '');
@@ -192,7 +196,18 @@ export default function OperationsScheduling() {
     setSelectedGarage(s.garage || '');
     setSelectedDeliveryType(s.deliveryType || '');
     setAssignmentTouched(EMPTY_ASSIGNMENT_TOUCHED);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!assignBookingId || loading) return;
+    const entry = schedules.find((schedule) => schedule.id === assignBookingId);
+    navigate(location.pathname, { replace: true, state: null });
+    if (!entry) {
+      toast.error('This booking is not available in Scheduling');
+      return;
+    }
+    openAssign(entry);
+  }, [assignBookingId, loading, location.pathname, navigate, openAssign, schedules]);
 
   const touchAssignmentField = (field: AssignmentField) => {
     setAssignmentTouched((current) => ({ ...current, [field]: true }));
