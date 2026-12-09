@@ -7,6 +7,7 @@ import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect } from 'react';
 import { Search, Eye, MoreVertical, CheckCircle2, User as UserIcon, TriangleAlert, FileText, FileSpreadsheet, ClipboardList, Clock3 } from 'lucide-react';
 import { toast } from '../../lib/toast';
+import { api } from '../../lib/api';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { exportPostServiceExcel, toPostServiceExcelDate } from '../../lib/documents/postServiceExcel';
@@ -65,6 +66,7 @@ export default function PostService() {
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
   const [viewBooking, setViewBooking] = useState<BookingWithPostService | null>(null);
+  const [retryingVmmsOdometer, setRetryingVmmsOdometer] = useState(false);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -81,6 +83,28 @@ export default function PostService() {
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const paginated = list.items;
+
+  async function retryVmmsOdometer() {
+    if (!viewBooking) return;
+    setRetryingVmmsOdometer(true);
+    try {
+      const { data } = await api.post<NonNullable<CustomerServiceBooking['vmmsOdometerHandoff']>>(
+        `/post-service/${encodeURIComponent(viewBooking.bookingId ?? viewBooking.id)}/vmms-odometer/retry`,
+      );
+      setViewBooking((current) => current ? {
+        ...current,
+        vmmsOdometerHandoff: { ...data, retryAvailable: data.status === 'FAILED' },
+      } : current);
+      await list.reload();
+      toast.success('Flow D delivery retry started');
+    } catch (error) {
+      toast.error('Unable to retry VMMS odometer delivery', {
+        description: getApiErrorMessage(error, 'Please try again.'),
+      });
+    } finally {
+      setRetryingVmmsOdometer(false);
+    }
+  }
 
   const postServiceKpis = [
     { label: 'Total Records', value: list.counts.total, icon: ClipboardList, color: '#1a1f6e' },
@@ -245,7 +269,12 @@ export default function PostService() {
       <Dialog open={!!viewBooking} onOpenChange={() => setViewBooking(null)}>
         <DialogContent hideCloseButton aria-describedby={undefined} className="flex max-h-[90vh] w-[calc(100%-2rem)] max-w-[480px] flex-col gap-0 overflow-hidden rounded-2xl border-0 bg-white p-0 shadow-2xl sm:rounded-2xl">
           <ModalHeader title="Post-service record" closeLabel="Close post-service record" />
-          {viewBooking && <PostServiceDetails booking={viewBooking} />}
+          {viewBooking && <PostServiceDetails
+            booking={viewBooking}
+            onRetryVmmsOdometer={retryVmmsOdometer}
+            retryingVmmsOdometer={retryingVmmsOdometer}
+            showVmmsOdometerHandoff
+          />}
         </DialogContent>
       </Dialog>
     </div>
