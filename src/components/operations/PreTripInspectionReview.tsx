@@ -1,6 +1,7 @@
 import axios from "axios";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
+import { useAuthStore } from "../../store/authStore";
 
 type Answer = { itemCode: string; passed: boolean; note?: string };
 type Inspection = {
@@ -16,6 +17,7 @@ type Inspection = {
   outcome: "PASS" | "FAIL";
   completedAt: string;
   hold: Hold | null;
+  vmmsHandoff: VmmsHandoff | null;
 };
 type Hold = {
   id: string;
@@ -26,6 +28,16 @@ type Hold = {
   clearedAt: string | null;
   clearReason: string | null;
   passingInspectionId: string | null;
+};
+type VmmsHandoff = {
+  eventId: string;
+  status: "BLOCKED" | "PENDING" | "DELIVERED" | "FAILED";
+  blockReason: string | null;
+  attempts: number;
+  lastStatusCode: number | null;
+  lastError: string | null;
+  deliveredAt: string | null;
+  createdAt: string;
 };
 type Review = {
   checklist: { status: "DRAFT" | "ACTIVE"; version: string };
@@ -45,6 +57,7 @@ export function PreTripInspectionReview({ bookingUuid, vehicleLabel, onReassign 
   vehicleLabel?: string;
   onReassign: () => void;
 }) {
+  const role = useAuthStore((state) => state.user?.roles.find((item) => item.system === "BMS")?.role);
   const [review, setReview] = useState<Review | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -55,6 +68,7 @@ export function PreTripInspectionReview({ bookingUuid, vehicleLabel, onReassign 
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmCsFollowUpId, setConfirmCsFollowUpId] = useState<string | null>(null);
   const [requestingCsFollowUpId, setRequestingCsFollowUpId] = useState<string | null>(null);
+  const [retryingHandoffId, setRetryingHandoffId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -126,6 +140,28 @@ export function PreTripInspectionReview({ bookingUuid, vehicleLabel, onReassign 
       );
     } finally {
       setRequestingCsFollowUpId(null);
+    }
+  };
+
+  const retryVmmsHandoff = async (inspectionId: string) => {
+    if (retryingHandoffId) return;
+    setRetryingHandoffId(inspectionId);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await api.post(
+        `/job-order/${encodeURIComponent(bookingUuid)}/pre-trip-inspections/${encodeURIComponent(inspectionId)}/retry-vmms-handoff`,
+      );
+      setNotice("VMMS handoff retry queued. Acceptance means VMMS received the evidence, not that Operations resolved the defect.");
+      await load();
+    } catch (error) {
+      setActionError(
+        axios.isAxiosError(error) && error.response?.status === 404
+          ? "The local BMS API does not expose the VMMS handoff retry route. Restart the BMS dispatch service with the current workspace code."
+          : error instanceof Error ? error.message : "Unable to retry the VMMS handoff.",
+      );
+    } finally {
+      setRetryingHandoffId(null);
     }
   };
 
@@ -310,6 +346,31 @@ export function PreTripInspectionReview({ bookingUuid, vehicleLabel, onReassign 
                           );
                         })}
                       </ul>
+                      {inspection.vmmsHandoff ? (
+                        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                          <p className="font-semibold">VMMS handoff: {inspection.vmmsHandoff.status}</p>
+                          <p className="mt-1 break-all font-mono text-xs text-slate-600">Event {inspection.vmmsHandoff.eventId}</p>
+                          {inspection.vmmsHandoff.status === "DELIVERED" ? (
+                            <p className="mt-1 text-slate-600">VMMS accepted the evidence; this is not a defect resolution decision.</p>
+                          ) : null}
+                          {inspection.vmmsHandoff.blockReason ? <p className="mt-1 text-slate-600">Blocked: {inspection.vmmsHandoff.blockReason}</p> : null}
+                          {inspection.vmmsHandoff.lastError ? (
+                            <p className="mt-1 text-rose-700">
+                              Last delivery error{inspection.vmmsHandoff.lastStatusCode ? ` (${inspection.vmmsHandoff.lastStatusCode})` : ""}: {inspection.vmmsHandoff.lastError}
+                            </p>
+                          ) : null}
+                          {role === "ADMIN" && inspection.vmmsHandoff.status === "FAILED" ? (
+                            <button
+                              type="button"
+                              disabled={retryingHandoffId !== null}
+                              onClick={() => void retryVmmsHandoff(inspection.id)}
+                              className="mt-2 font-medium text-[#1a1f6e] underline disabled:opacity-50"
+                            >
+                              {retryingHandoffId === inspection.id ? "Retrying..." : "Retry VMMS handoff"}
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
                       {inspection.hold?.status === "CLEARED" ? (
                         <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
                           <p className="font-semibold">Trip-readiness hold cleared</p>
