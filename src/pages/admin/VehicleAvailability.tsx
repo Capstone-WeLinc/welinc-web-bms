@@ -4,12 +4,14 @@ import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import PageHeader from '../../components/pageheader/Pageheader';
 import CardPagination from '../../components/ui/CardPagination';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Contact, Eye, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Contact, Eye, Gauge, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX, Users } from 'lucide-react';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { api } from '../../lib/api';
 import { formatPhoneLocal } from '../../lib/phone';
 import type { CrewAvailabilityWeekday, CrewStatus, CrewWeeklyAvailability, Driver, Helper, Vehicle, VehicleStatus } from '../../lib/types';
+import { useApp } from '../../contexts/AppContext';
 import { Dialog, DialogContent } from '../../components/ui/Dialog';
 import { FRESH_FLEET, availabilityPageUrl, filterOptions, fleetUpdatedLabel, readAvailabilityPage, type FleetSource } from '../../lib/fleet-source';
 
@@ -190,6 +192,8 @@ function availableDaysText(weekdays?: CrewWeeklyAvailability, isSet?: boolean) {
 }
 
 export default function VehicleAvailability() {
+  const navigate = useNavigate();
+  const { user } = useApp();
   const [vehicles, setVehicles] = useState<VehicleAvailabilityRecord[]>([]);
   const [vehiclesLoading, setVehiclesLoading] = useState(true);
   const [vehiclesError, setVehiclesError] = useState(false);
@@ -216,6 +220,12 @@ export default function VehicleAvailability() {
   const [viewVehicle, setViewVehicle] = useState<VehicleAvailabilityRecord | null>(null);
   const [viewDriver, setViewDriver] = useState<Driver | null>(null);
   const [viewHelper, setViewHelper] = useState<Helper | null>(null);
+  const canGenerateUtilization = user?.role === 'Administrator';
+
+  const openUtilizationSummary = (vehicle: VehicleAvailabilityRecord) => {
+    setViewVehicle(null);
+    navigate('/admin/vmms-utilization', { state: { vehicleId: vehicle.id } });
+  };
 
   // Only the latest request may fill the list, so a slow answer for an older page or search is dropped.
   // `quiet` (the background refresh) keeps the cards on screen and shows no error.
@@ -478,7 +488,12 @@ export default function VehicleAvailability() {
       </div>
 
       {/* Modals */}
-      <VehicleDetails vehicle={viewVehicle} onClose={() => setViewVehicle(null)} />
+      <VehicleDetails
+        vehicle={viewVehicle}
+        onClose={() => setViewVehicle(null)}
+        canGenerateUtilization={canGenerateUtilization}
+        onUtilizationSummary={openUtilizationSummary}
+      />
       <DriverDetails driver={viewDriver} truck={viewDriver ? vehicles.find(vehicle => vehicle.driver?.id === viewDriver.id) ?? null : null} onClose={() => setViewDriver(null)} />
       <HelperDetails helper={viewHelper} truck={viewHelper ? vehicles.find(vehicle => vehicle.helpers?.some(member => member.id === viewHelper.id)) ?? null : null} onClose={() => setViewHelper(null)} />
     </div>
@@ -733,7 +748,17 @@ function HelperGrid({
   );
 }
 
-function VehicleDetails({ vehicle, onClose }: { vehicle: VehicleAvailabilityRecord | null; onClose: () => void }) {
+function VehicleDetails({
+  vehicle,
+  onClose,
+  canGenerateUtilization,
+  onUtilizationSummary,
+}: {
+  vehicle: VehicleAvailabilityRecord | null;
+  onClose: () => void;
+  canGenerateUtilization: boolean;
+  onUtilizationSummary: (vehicle: VehicleAvailabilityRecord) => void;
+}) {
   const [details, setDetails] = useState<VehicleAvailabilityRecord | null>(vehicle);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -877,7 +902,17 @@ function VehicleDetails({ vehicle, onClose }: { vehicle: VehicleAvailabilityReco
           </div>
         </>}
       </div>
-      <div className="flex shrink-0 justify-end border-t border-slate-200 bg-white px-4 py-3">
+      <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
+        {canGenerateUtilization && vehicle && (
+          <button
+            type="button"
+            onClick={() => onUtilizationSummary(vehicle)}
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#1a1f6e] px-4 text-sm font-medium text-white hover:bg-[#111652] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30"
+          >
+            <Gauge size={16} aria-hidden="true" />
+            Utilization Summary
+          </button>
+        )}
         <button type="button" onClick={onClose} className="h-10 rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">Close</button>
       </div>
     </DialogContent>

@@ -30,6 +30,7 @@ import { getRoleDashboard } from './lib/auth';
 import ActivityLogs from './pages/admin/ActivityLogs';
 import Approvals from './pages/admin/Approvals';
 import MySubmissions from './pages/customerservice/MySubmissions';
+import VmmsUtilization from './pages/admin/VmmsUtilization';
 
 
 function App() {
@@ -98,6 +99,7 @@ function App() {
         <Route path="/admin/bookings" element={<Navigate to="/admin/booking" replace />} />
         <Route path="/admin/activity-logs" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><ActivityLogs /></Layout></ProtectedRoute>} />
         <Route path="/admin/approvals" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><Approvals /></Layout></ProtectedRoute>} />
+        <Route path="/admin/vmms-utilization" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><VmmsUtilization /></Layout></ProtectedRoute>} />
         <Route path="/admin/services-offered" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><ServicesOffered /></Layout></ProtectedRoute>} />
 
         <Route
