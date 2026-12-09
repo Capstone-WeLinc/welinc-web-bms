@@ -102,9 +102,10 @@ export function needsReschedule(entry: ScheduleEntry) {
 export function ScheduleStatusBadge({ status, date, time, flagged = false, truckReason }: { status: ScheduleEntry['status']; date?: string; time?: string; flagged?: boolean; truckReason?: string }) {
   const isAssigned = status === 'Assigned';
   const needsReschedule = flagged || (status === 'Unassigned' && isPastScheduleTime(date, time));
-  const tone = needsReschedule ? 'border-red-300 bg-red-50 text-red-600'
-    : isAssigned ? 'border-emerald-400 bg-emerald-50 text-emerald-600'
-      : 'border-amber-400 bg-amber-50 text-amber-600';
+  // Spec bms/0076: red error, blue assigned, grey not yet assigned
+  const tone = needsReschedule ? 'border-red-400 bg-red-50 text-red-700'
+    : isAssigned ? 'border-blue-500 bg-blue-50 text-blue-700'
+      : 'border-slate-400 bg-slate-50 text-slate-600';
   return (
     <span
       title={flagged ? truckReason ?? FLAGGED_REASON : needsReschedule ? PAST_DATE_REASON : undefined}

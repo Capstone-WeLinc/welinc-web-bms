@@ -34,7 +34,7 @@ type BookingFilter = BookingStatus | 'All';
 
 const MAINTENANCE_CLASH = 'Clashes with maintenance';
 
-const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'For Verification', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
+const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
 
 function getApiErrorMessage(error: unknown, fallback: string): string {
   const err = error as { response?: { data?: { message?: string } }; message?: string };

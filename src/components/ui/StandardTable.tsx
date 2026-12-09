@@ -551,22 +551,21 @@ export const StatusBadge = ({ status }: { status: StandardStatus }) => {
     .replace(/_/g, " ")
     .toLowerCase()
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  // Spec bms/0076: grey neutral, blue active, light blue paused, yellow warning, green done, red error
   const style =
-    normalized.includes("complete") || normalized === "active" || normalized === "available"
-      ? "border-[#30c967] bg-[#dcfce7] text-[#22ad4f]"
-      : normalized.includes("progress") || normalized === "on duty"
-        ? "border-[#168cff] bg-[#dff0ff] text-[#168cff]"
+    normalized.includes("complete") || normalized === "available" || ["approved", "verified", "refunded", "confirmed"].includes(normalized)
+      ? "border-green-400 bg-green-50 text-green-700"
+      : normalized.includes("progress") || normalized === "on duty" || normalized === "active"
+        ? "border-blue-500 bg-blue-50 text-blue-700"
       : normalized === "due" || normalized === "on leave"
-        ? "border-[#7c3aed] bg-[#ede9fe] text-[#6d28d9]"
-      : normalized.includes("flag")
-        ? "border-[#ef4444] bg-[#fee2e2] text-[#ef4444]"
+        ? "border-sky-300 bg-sky-50 text-sky-500"
+      : normalized === "withdrawn"
+        ? "border-slate-400 bg-slate-50 text-slate-600"
+      : normalized.includes("flag") || normalized.includes("rejected") || normalized.includes("failed") || normalized.includes("cancel") || normalized.includes("lock")
+        ? "border-red-400 bg-red-50 text-red-700"
         : normalized.includes("pending") || normalized.includes("hold")
-          ? "border-[#ff7a00] bg-[#fff3e4] text-[#ff7a00]"
-          : normalized.includes("failed") || normalized.includes("cancel") || normalized.includes("lock")
-            ? "border-[#ef4444] bg-[#fee2e2] text-[#ef4444]"
-            : normalized.includes("inactive")
-              ? "border-[#94a3b8] bg-[#f1f5f9] text-[#64748b]"
-              : "border-[#94a3b8] bg-[#f8fafc] text-[#475569]";
+          ? "border-yellow-400 bg-yellow-50 text-yellow-700"
+          : "border-slate-400 bg-slate-50 text-slate-600";
 
   return (
     <span

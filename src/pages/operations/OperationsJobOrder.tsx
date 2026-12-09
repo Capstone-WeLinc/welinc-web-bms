@@ -1,3 +1,4 @@
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/Dropdown';
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
 import type { ApiCrew, ApiVehicle, ApiSchedule, ApiJobOrder } from '../../lib/api-shapes';
@@ -13,8 +14,8 @@ import {
   Search,
   Eye,
   Download,
+  MoreVertical,
   ClipboardList,
-  Clock3,
   CheckCircle2,
   TriangleAlert,
 } from 'lucide-react';
@@ -88,7 +89,7 @@ export default function OperationsJobOrder() {
   const { user } = useApp();
   const [search, setSearch] = useState('');
   const [serviceDateFilter, setServiceDateFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Distributed'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Distributed'>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
   const [viewJobOrder, setViewJobOrder] = useState<JobOrder | null>(null);
@@ -397,7 +398,6 @@ export default function OperationsJobOrder() {
       {/* Compact cards: 260px each, left-aligned, 16px apart, wrapping on small screens. */}
       <div className="flex flex-wrap gap-4">
         <div className="w-[260px] max-w-full"><KPICard label="Total Job Orders" value={list.counts.total} icon={ClipboardList} iconColor="#1a1f6e" variant="dashboard-compact" /></div>
-        <div className="w-[260px] max-w-full"><KPICard label="Pending" value={list.counts.pending} icon={Clock3} iconColor="#f59e0b" variant="dashboard-compact" /></div>
         <div className="w-[260px] max-w-full"><KPICard label="Distributed" value={list.counts.distributed} icon={CheckCircle2} iconColor="#10b981" variant="dashboard-compact" /></div>
       </div>
 
@@ -432,7 +432,7 @@ export default function OperationsJobOrder() {
                 Clear date
               </button>
             )}
-            <StatusFilter options={['All', 'Pending', 'Distributed'] as const} value={statusFilter} onChange={setStatusFilter} />
+            <StatusFilter options={['All', 'Distributed'] as const} value={statusFilter} onChange={setStatusFilter} />
             <button type="button" onClick={() => { void exportPdf(); }} className="inline-flex h-11 w-fit items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
               PDF
               <Download className="h-4 w-4" aria-hidden="true" />
@@ -490,14 +490,21 @@ export default function OperationsJobOrder() {
                       </div>
                     </td>
                     <td className="px-3 py-2">
-                      <div className="flex items-center gap-1">
-                        <button type="button" onClick={() => setViewJobOrder(jo)} aria-label={`View job order ${jo.jobOrderNo || jo.bookingNo || ''}`} title="View" className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/20">
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                        <button type="button" onClick={() => handleDownload(jo)} disabled={conflicts.length > 0} aria-label={`Download job order ${jo.jobOrderNo || jo.bookingNo || ''} as PDF`} title={conflicts.length > 0 ? 'Reassign crew before downloading' : 'Download PDF'} className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/20 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent">
-                          <Download className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button type="button" aria-label={`Actions for job order ${jo.jobOrderNo || jo.bookingNo || ''}`} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-900 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/20">
+                            <MoreVertical size={16} aria-hidden="true" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-auto min-w-0 border border-slate-200 bg-white shadow-lg">
+                          <DropdownMenuItem onClick={() => setViewJobOrder(jo)} className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                            <Eye size={14} aria-hidden="true" /> View
+                          </DropdownMenuItem>
+                          <DropdownMenuItem disabled={conflicts.length > 0} title={conflicts.length > 0 ? 'Reassign crew before downloading' : undefined} onClick={() => handleDownload(jo)} className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                            <Download size={14} aria-hidden="true" /> Download PDF
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                   </tr>
                   );

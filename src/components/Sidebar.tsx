@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { getNavItems } from '../lib/auth';
+import { getNavItems, getRoleDashboard } from '../lib/auth';
 import type { NavItem, NavSection } from '../lib/auth';
 import Navbar from './Navbar';
 import LogoMark from './shared/LogoMark';
@@ -234,9 +234,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       <aside data-sidebar aria-label="BMS navigation" className={asideClasses(isSidebarCollapsed)}>
         <div className={headerClasses(isSidebarCollapsed)}>
-          <div
+          <button
+            type="button"
             data-sidebar-branding
-            className={`flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 ${isSidebarCollapsed ? 'justify-center px-0' : ''}`}
+            onClick={() => user?.role && navigate(getRoleDashboard(user.role))}
+            aria-label={`BMS ${brandingRole} dashboard`}
+            title="Go to dashboard"
+            className={`flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-white/70 ${isSidebarCollapsed ? 'justify-center px-0' : ''}`}
           >
             <span
               aria-hidden="true"
@@ -250,7 +254,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 <p className="truncate text-xs font-normal leading-[1.4] text-white/[0.72]">{brandingRole}</p>
               </div>
             )}
-          </div>
+          </button>
           <hr aria-hidden="true" className="mx-0.5 mt-3.5 border-white/[0.08]" />
         </div>
 

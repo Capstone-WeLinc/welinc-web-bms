@@ -3,11 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, ContactRound, LayoutDashboard, Truck, UsersRound, Wrench } from 'lucide-react';
 import { api } from '../../lib/api';
 import { jobsToShow, trucksToShow, VISIBLE_OUT_OF_SERVICE, VISIBLE_TODAYS_JOBS } from '../../lib/dashboard-lists';
-import { normalizeApiJobOrders } from '../../lib/job-order';
 import { formatJobOrderDate } from '../../lib/documents/jobOrderDocument';
-import type { Driver, Helper, JobOrder, ScheduleEntry } from '../../lib/types';
+import type { Driver, Helper, ScheduleEntry } from '../../lib/types';
 import KPICard from '../../components/shared/KpiCard';
-import StatusBadge from '../../components/shared/StatusBadge';
+import WeeklyJobVolumeChart, { type WeeklyVolumePoint } from '../../components/operations/WeeklyJobVolumeChart';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { ActionRow, ScheduleJobRow, SectionCard } from '../../components/shared/DashboardSections';
 import RefreshButton from '../../components/shared/RefreshButton';
@@ -16,7 +15,6 @@ import { isPastScheduleTime, manilaNow, parseScheduleTime, ScheduleStatusBadge, 
 const SCHEDULING_PATH = '/operations/scheduling';
 const JOB_ORDER_PATH = '/operations/job-order';
 const VEHICLES_PATH = '/operations/vehicle-availability';
-const VISIBLE_JOB_ORDERS = 5;
 const UPCOMING_DAYS = 7;
 
 type FleetVehicle = {
@@ -32,24 +30,25 @@ type DashboardSchedule = ScheduleEntry & {
   assignedDriver?: { fullName?: string } | null;
   jobOrderTruck?: string | null;
 };
-// Spec bms/0033: counted on the server, with today's jobs and the first job orders to distribute
+// Spec bms/0033: counted on the server, with today's jobs; spec bms/0076 adds the weekly volume
 type SchedulingFigures = {
   todaysJobs: DashboardSchedule[];
   unassigned: { beforeToday: number; nextDays: number };
-  toDistribute: { total: number; items: unknown[] };
+  toDistribute: { total: number };
+  weeklyVolume: WeeklyVolumePoint[];
 };
 type DashboardData = {
   schedules: DashboardSchedule[];
   unassignedBeforeToday: number;
   unassignedNextDays: number;
-  toDistribute: JobOrder[];
   toDistributeTotal: number;
+  weeklyVolume: WeeklyVolumePoint[];
   vehicles: FleetVehicle[];
   drivers: Driver[];
   helpers: Helper[];
 };
 
-const EMPTY_DATA: DashboardData = { schedules: [], unassignedBeforeToday: 0, unassignedNextDays: 0, toDistribute: [], toDistributeTotal: 0, vehicles: [], drivers: [], helpers: [] };
+const EMPTY_DATA: DashboardData = { schedules: [], unassignedBeforeToday: 0, unassignedNextDays: 0, toDistributeTotal: 0, weeklyVolume: [], vehicles: [], drivers: [], helpers: [] };
 const pickupValue = (schedule: ScheduleEntry) => schedule.pickupTime || schedule.time;
 
 
@@ -72,8 +71,8 @@ export default function OperationsDashboard() {
         schedules: scheduling.data?.todaysJobs ?? [],
         unassignedBeforeToday: scheduling.data?.unassigned?.beforeToday ?? 0,
         unassignedNextDays: scheduling.data?.unassigned?.nextDays ?? 0,
-        toDistribute: normalizeApiJobOrders(scheduling.data?.toDistribute?.items ?? []),
         toDistributeTotal: scheduling.data?.toDistribute?.total ?? 0,
+        weeklyVolume: scheduling.data?.weeklyVolume ?? [],
         vehicles: vehicles.data ?? [],
         drivers: drivers.data ?? [],
         helpers: helpers.data ?? [],
@@ -100,7 +99,7 @@ export default function OperationsDashboard() {
 
   // Manila time, so "today" and "time has passed" match the Admin and CS dashboards.
   const today = manilaNow().dateKey;
-  const { schedules, unassignedBeforeToday, unassignedNextDays, toDistribute, toDistributeTotal, vehicles, drivers, helpers } = data;
+  const { schedules, unassignedBeforeToday, unassignedNextDays, toDistributeTotal, weeklyVolume, vehicles, drivers, helpers } = data;
 
   const work = useMemo(() => {
     // Unassigned and its date or today's pickup time has passed: CS has to reschedule it, so it leaves Today's Jobs.
@@ -117,11 +116,10 @@ export default function OperationsDashboard() {
       pastDue: unassignedBeforeToday + unassigned.filter(isPastUnassigned).length,
       dueToday: unassigned.filter(schedule => toDateKey(schedule.date) === today && !isPastUnassigned(schedule)).length,
       dueSoon: unassignedNextDays,
-      // The first few, soonest first, and how many there are
-      toDistribute,
       toDistributeTotal,
+      weeklyVolume,
     };
-  }, [schedules, unassignedBeforeToday, unassignedNextDays, toDistribute, toDistributeTotal, today]);
+  }, [schedules, unassignedBeforeToday, unassignedNextDays, toDistributeTotal, weeklyVolume, today]);
 
   const capacity = useMemo(() => ({
     trucksAvailable: vehicles.filter(vehicle => vehicle.status === 'AVAILABLE' && !vehicle.isAssigned).length,
@@ -162,6 +160,10 @@ export default function OperationsDashboard() {
       </div>
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)] xl:grid-rows-[auto_1fr]">
+        <div className="min-w-0">
+          <WeeklyJobVolumeChart points={work.weeklyVolume} loading={loading} />
+        </div>
+
         <SectionCard title="Today's Jobs" action={(
           work.todaysJobs.length > VISIBLE_TODAYS_JOBS ? (
             <button type="button" onClick={() => navigate(SCHEDULING_PATH)} className="inline-flex h-9 w-fit items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
@@ -200,52 +202,6 @@ export default function OperationsDashboard() {
             </ul>
           )}
         </SectionCard>
-
-        <div className="order-last min-w-0 overflow-hidden rounded-none border border-slate-200 bg-white shadow-sm xl:order-none">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
-            <h2 className="text-lg font-medium text-slate-900">Job Orders to Distribute</h2>
-            {work.toDistributeTotal > 0 && (
-              <button type="button" onClick={() => navigate(JOB_ORDER_PATH)} className="inline-flex h-9 w-fit items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
-                View all ({work.toDistributeTotal})<ChevronRight size={15} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] table-auto text-sm">
-              <thead className="bg-[#1a1f6e]">
-                <tr>
-                  {['JOB ORDER NO.', 'SERVICE DATE', 'CLIENT', 'TRUCK', 'DRIVER', 'STATUS'].map(column => (
-                    <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-white">{column}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loading ? (
-                  <tr><td colSpan={6} className="px-3 py-12 text-center text-slate-400">Loading...</td></tr>
-                ) : work.toDistributeTotal === 0 ? (
-                  <tr><td colSpan={6} className="px-3 py-12 text-center text-slate-500">No job orders waiting to be distributed.</td></tr>
-                ) : work.toDistribute.slice(0, VISIBLE_JOB_ORDERS).map(order => {
-                  const serviceDate = toDateKey(order.serviceDate);
-                  return (
-                    <tr key={order.id} className="transition-colors hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-3 py-2 font-mono font-medium text-slate-900">{order.jobOrderNo || order.id}</td>
-                      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-900">
-                        <span className="inline-flex flex-wrap items-center gap-2">
-                          {formatJobOrderDate(serviceDate)}
-                          {serviceDate < today && <span className="inline-flex items-center rounded-full border border-red-300 bg-red-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-red-700">Past date</span>}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-slate-900">{order.client}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-slate-900">{order.truck || '-'}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-slate-900">{order.team || '-'}</td>
-                      <td className="px-3 py-2"><StatusBadge status={order.status} variant="job-order-status" /></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
 
         <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <SectionCard title="Action Required">
