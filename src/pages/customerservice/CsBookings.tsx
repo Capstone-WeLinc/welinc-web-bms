@@ -1,3 +1,4 @@
+import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
 import DuplicateFlag from '../../components/shared/DuplicateFlag';
@@ -7,7 +8,7 @@ import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { useState, useEffect, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Eye, XCircle, AlertTriangle, CheckCircle, Plus, MoreVertical, CalendarDays, Printer, Pencil, ShieldCheck, Info, Clock3 } from 'lucide-react';
+import { Search, Eye, XCircle, AlertTriangle, CheckCircle, Plus, MoreVertical, CalendarDays, Printer, Pencil, Info, Clock3 } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import type { Booking, BookingStatus } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
@@ -30,6 +31,8 @@ import { usePagedList } from '../../lib/paged-list';
 import { normalizeBookingStatus, formatBookingAmount, downpaymentChanged, downpaymentError, downpaymentValue } from '../../lib/booking';
 
 type BookingFilter = BookingStatus | 'All';
+
+const MAINTENANCE_CLASH = 'Clashes with maintenance';
 
 const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'For Verification', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
 
@@ -93,6 +96,8 @@ export default function Bookings() {
   const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; needsReschedule: number; rescheduled: number; completed: number; cancelled: number }>(
     '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, needsReschedule: 0, rescheduled: 0, completed: 0, cancelled: 0 },
   );
+  // Specs bms/0072 and 0074: why a booking has to move (VMMS maintenance or the truck itself)
+  const { impacts: maintenanceImpacts } = useVmmsImpactMap(list.items.map(item => item.id));
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const { repairs } = useAffectedRepairs();
@@ -102,7 +107,6 @@ export default function Bookings() {
   const kpis = [
     { label: 'For Plotting', value: list.counts.forPlotting, color: '#f59e0b', icon: CalendarDays },
     { label: 'Assigned', value: list.counts.assigned, color: '#6366f1', icon: Clock3 },
-    { label: 'For Verification', value: list.counts.forVerification, color: '#8b5cf6', icon: ShieldCheck },
     { label: 'Needs Reschedule', value: list.counts.needsReschedule, color: '#e11d48', icon: CalendarDays },
     { label: 'Rescheduled', value: list.counts.rescheduled, color: '#06b6d4', icon: CalendarDays },
     { label: 'Completed', value: list.counts.completed, color: '#10b981', icon: CheckCircle },
@@ -412,6 +416,9 @@ export default function Bookings() {
                   <td className="px-3 py-2 align-middle text-sm">
                     <StatusBadge status={normalizeBookingStatus(b.status)} size="xs" variant="outline" />
                     <RepairFlag trip={repairs[b.id]} />
+                    {maintenanceImpacts[b.id] && (b.status === 'Needs Reschedule' || maintenanceImpacts[b.id].reason.startsWith(MAINTENANCE_CLASH)) && (
+                      <span className="mt-1 block max-w-[220px] text-xs text-rose-700">{maintenanceImpacts[b.id].reason}</span>
+                    )}
                     <DuplicateFlag bookingId={b.id} others={duplicates[b.id]} onDismissed={() => void reloadDuplicates()}
                       onRequestCancel={(other) => {
                         if (pendingChangeIds.has(other.id)) { toast.error(`${other.bookingNo} already has a request waiting for Admin.`); return; }
