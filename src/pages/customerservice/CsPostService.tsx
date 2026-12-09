@@ -41,6 +41,17 @@ import { COMPLETION_TEXT_MAX_WORDS, validateCompletionText } from '../../lib/com
 import { remainingBalance } from '../../lib/booking';
 
 /** A post-service row as completion sends it (spec bms/0039 adds the finalized state and the driver's report). */
+export interface VmmsOdometerHandoff {
+  status: string;
+  blockReason: string | null;
+  attempts: number;
+  lastStatusCode: number | null;
+  lastError: string | null;
+  createdAt: string;
+  deliveredAt: string | null;
+  retryAvailable?: boolean;
+}
+
 export interface CustomerServiceBooking extends Omit<Booking, 'version'> {
   postServiceStatus?: string | null;
   finalized?: boolean;
@@ -49,6 +60,8 @@ export interface CustomerServiceBooking extends Omit<Booking, 'version'> {
   reportedPaymentMethod?: string | null;
   reportedAddOnPayment?: string | null;
   reportedOdometerKm?: number | null;
+  reportedOdometerReceivedAt?: string | null;
+  vmmsOdometerHandoff?: VmmsOdometerHandoff | null;
   returnedAt?: string | null;
   returnedBy?: string | null;
   returnReason?: string | null;
@@ -109,6 +122,7 @@ function DriverReport({ booking }: { booking: CustomerServiceBooking }) {
       <SectionHeading>Submitted from the mobile app</SectionHeading>
       <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
         <Detail label="Submitted" value={formatDateTime(booking.submittedAt)} muted={!booking.submittedAt} />
+        <Detail label="Received by BMS" value={formatDateTime(booking.reportedOdometerReceivedAt)} muted={!booking.reportedOdometerReceivedAt} />
         <Detail
           label="Closing odometer"
           value={booking.reportedOdometerKm == null ? 'Not reported' : `${booking.reportedOdometerKm.toLocaleString('en-PH', { maximumFractionDigits: 2 })} km`}
@@ -212,7 +226,32 @@ function statusBadgeClass(booking: CustomerServiceBooking) {
   return booking.finalized ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-amber-300 bg-amber-50 text-amber-800';
 }
 
-export function PostServiceDetails({ booking }: { booking: CustomerServiceBooking }) {
+function handoffReason(reason: string | null) {
+  if (!reason) return 'No block reason';
+  const explanations: Record<string, string> = {
+    FLOW_D_DELIVERY_DISABLED: 'Flow D delivery is disabled; BMS has not sent this reading to VMMS.',
+    INVALID_ODOMETER_READING: 'Flow D requires a positive whole-kilometre reading. The original BMS reading is unchanged.',
+    MISSING_DRIVER_SUBMIT_TIME: 'The driver submission time is missing, so BMS cannot build the Flow D event.',
+    TRIP_CONTEXT_MISSING: 'No linked pre-trip start and inspection were found.',
+    DISPATCH_CONTEXT_UNAVAILABLE: 'BMS could not read the linked pre-trip context from Dispatch.',
+    SUBMISSION_VEHICLE_MISSING: 'The Driver submission did not include the assigned VMMS vehicle.',
+    TRIP_VEHICLE_MISMATCH: 'The vehicle recorded at trip start differs from the vehicle in the Driver submission.',
+    INVALID_OR_INCOMPLETE_PAYLOAD: 'The saved Flow D event did not pass payload validation.',
+  };
+  return explanations[reason] ?? reason;
+}
+
+export function PostServiceDetails({
+  booking,
+  onRetryVmmsOdometer,
+  retryingVmmsOdometer = false,
+  showVmmsOdometerHandoff = false,
+}: {
+  booking: CustomerServiceBooking;
+  onRetryVmmsOdometer?: () => void;
+  retryingVmmsOdometer?: boolean;
+  showVmmsOdometerHandoff?: boolean;
+}) {
   const status = getCustomerServiceStatus(booking);
   const arrival = formatArrivalTime(booking.arrivalTime);
   return <>
@@ -237,6 +276,23 @@ export function PostServiceDetails({ booking }: { booking: CustomerServiceBookin
         </div>
       </section>
       <DriverReport booking={booking} />
+      {showVmmsOdometerHandoff && booking.vmmsOdometerHandoff && <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+        <SectionHeading>VMMS odometer handoff</SectionHeading>
+        <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
+          <Detail label="Outbox status" value={booking.vmmsOdometerHandoff.status} />
+          <Detail label="Block reason" value={handoffReason(booking.vmmsOdometerHandoff.blockReason)} muted={!booking.vmmsOdometerHandoff.blockReason} />
+          <Detail label="Attempts" value={String(booking.vmmsOdometerHandoff.attempts)} />
+          <Detail label="Last HTTP status" value={booking.vmmsOdometerHandoff.lastStatusCode == null ? 'Not attempted' : String(booking.vmmsOdometerHandoff.lastStatusCode)} />
+          {booking.vmmsOdometerHandoff.lastError && <Detail label="Last error" value={booking.vmmsOdometerHandoff.lastError} />}
+          <Detail label="Delivered" value={formatDateTime(booking.vmmsOdometerHandoff.deliveredAt)} muted={!booking.vmmsOdometerHandoff.deliveredAt} />
+        </div>
+        {onRetryVmmsOdometer && booking.vmmsOdometerHandoff.retryAvailable && <button
+          type="button"
+          onClick={onRetryVmmsOdometer}
+          disabled={retryingVmmsOdometer}
+          className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#1a1f6e] px-3 text-sm font-medium text-white hover:bg-[#11164f] disabled:cursor-not-allowed disabled:opacity-60"
+        >{retryingVmmsOdometer ? 'Retrying...' : 'Retry VMMS odometer delivery'}</button>}
+      </section>}
       <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
         <SectionHeading>Completion</SectionHeading>
         <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
