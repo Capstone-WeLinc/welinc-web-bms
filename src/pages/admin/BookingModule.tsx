@@ -24,7 +24,7 @@ import { SearchInput, StatusFilter } from '../../components/ui/ListSearchFilters
 
 type BookingFilter = BookingStatus | 'All';
 
-const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'For Verification', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
+const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
 const STATUS_FILTER_OPTIONS = STATUS_FILTERS.map(status => ({ value: status, label: status }));
 
 /** The one-action button style used in table rows (same as Scheduling, spec bms/0016). */

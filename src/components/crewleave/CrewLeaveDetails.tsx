@@ -26,8 +26,8 @@ const dateTime = (date?: string | null) => {
   return `${datePart}, ${timePart}`;
 };
 const actionTitle = (action: string) => action.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-const stepStyle = (action: string) => ['approved', 'confirmed'].includes(action) ? 'bg-emerald-50 text-emerald-700' : action === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-[#eef0fa] text-[#1a1f6e]';
-const stepTitleStyle = (action: string) => ['approved', 'confirmed'].includes(action) ? 'text-emerald-700' : action === 'rejected' ? 'text-red-700' : 'text-slate-900';
+const stepStyle = (action: string) => ['approved', 'confirmed'].includes(action) ? 'bg-emerald-50 text-emerald-700' : action === 'rejected' ? 'bg-red-50 text-red-700' : action === 'withdrawn' ? 'bg-slate-100 text-slate-600' : 'bg-[#eef0fa] text-[#1a1f6e]';
+const stepTitleStyle = (action: string) => ['approved', 'confirmed'].includes(action) ? 'text-emerald-700' : action === 'rejected' ? 'text-red-700' : action === 'withdrawn' ? 'text-slate-600' : 'text-slate-900';
 
 /** "Requested" reads as "Pending" everywhere, like the CS For Approvals page. */
 export function CrewLeaveStatusPill({ status }: { status: string }) {

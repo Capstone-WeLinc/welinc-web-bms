@@ -68,7 +68,7 @@ const decisionText = (item: Submission) => {
 function StatusPill({ status }: { status: string }) {
   const normalized = statusLabel(status);
   if (approvedStatuses.includes(normalized)) {
-    return <span className="inline-flex min-w-24 justify-center rounded-full border border-[#30c967] bg-[#dcfce7] px-3 py-1 text-xs font-bold uppercase tracking-wide text-[#22ad4f]">{normalized}</span>;
+    return <span className="inline-flex min-w-24 justify-center rounded-full border border-green-400 bg-green-50 px-3 py-1 text-xs font-bold uppercase tracking-wide text-green-700">{normalized}</span>;
   }
   return <StatusBadge status={normalized} />;
 }
@@ -107,8 +107,8 @@ function SubmissionDialog({ item, onClose, onAction, busy }: { item: Submission;
     if (field.toLowerCase().includes('amount')) return currency.format(Number(value));
     return String(value);
   };
-  const stepStyle = (action: string) => action === 'approved' || action === 'verified' ? 'bg-emerald-50 text-emerald-700' : action === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-[#eef0fa] text-[#1a1f6e]';
-  const stepTitleStyle = (action: string) => action === 'approved' || action === 'verified' ? 'text-emerald-700' : action === 'rejected' ? 'text-red-700' : 'text-slate-900';
+  const stepStyle = (action: string) => action === 'approved' || action === 'verified' ? 'bg-emerald-50 text-emerald-700' : action === 'rejected' ? 'bg-red-50 text-red-700' : action === 'withdrawn' ? 'bg-slate-100 text-slate-600' : 'bg-[#eef0fa] text-[#1a1f6e]';
+  const stepTitleStyle = (action: string) => action === 'approved' || action === 'verified' ? 'text-emerald-700' : action === 'rejected' ? 'text-red-700' : action === 'withdrawn' ? 'text-slate-600' : 'text-slate-900';
   const actionTitle = (action: string) => action.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
   useEffect(() => {
     let mounted = true;

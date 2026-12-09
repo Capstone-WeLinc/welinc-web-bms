@@ -2,11 +2,11 @@
 export default function ApprovalStatusBadge({ status }: { status: string }) {
   const normalized = status.toLowerCase();
   const tone = ['approved', 'verified', 'refunded', 'confirmed'].includes(normalized)
-    ? 'border-[#30c967] bg-[#dcfce7] text-[#22ad4f]'
+    ? 'border-green-400 bg-green-50 text-green-700'
     : ['pending', 'requested', 'verifying'].includes(normalized)
-      ? 'border-[#ff7a00] bg-[#fff3e4] text-[#ff7a00]'
-      : ['rejected', 'cancelled', 'withdrawn'].includes(normalized)
-        ? 'border-[#ef4444] bg-[#fee2e2] text-[#ef4444]'
-        : 'border-[#94a3b8] bg-[#f8fafc] text-[#475569]';
+      ? 'border-yellow-400 bg-yellow-50 text-yellow-700'
+      : ['rejected', 'cancelled'].includes(normalized)
+        ? 'border-red-400 bg-red-50 text-red-700'
+        : 'border-slate-400 bg-slate-50 text-slate-600';
   return <span className={`inline-flex min-w-24 justify-center rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wide ${tone}`}>{['requested', 'verifying'].includes(normalized) ? 'Pending' : status}</span>;
 }

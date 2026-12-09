@@ -5,92 +5,51 @@ interface StatusBadgeProps {
   showDot?: boolean;
 }
 
-const STATUS_CONFIG: Record<string, { bg: string; text: string; dot?: string; label?: string }> = {
-  // Booking statuses
-  'For Plotting':     { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
-  'Confirmed':        { bg: 'bg-blue-100 dark:bg-blue-900/30',   text: 'text-blue-700 dark:text-blue-400',   dot: 'bg-blue-500' },
-  'Scheduled':        { bg: 'bg-indigo-100 dark:bg-indigo-900/30', text: 'text-indigo-700 dark:text-indigo-400', dot: 'bg-indigo-500', label: 'Assigned' },
-  'Assigned':         { bg: 'bg-indigo-100 dark:bg-indigo-900/30', text: 'text-indigo-700 dark:text-indigo-400', dot: 'bg-indigo-500' },
-  'Needs Reschedule': { bg: 'bg-rose-100 dark:bg-rose-900/30', text: 'text-rose-700 dark:text-rose-400', dot: 'bg-rose-500' },
-  'For Verification': { bg: 'bg-violet-100 dark:bg-violet-900/30', text: 'text-violet-700 dark:text-violet-400', dot: 'bg-violet-500' },
-  'Rescheduled':      { bg: 'bg-cyan-100 dark:bg-cyan-900/30',    text: 'text-cyan-700 dark:text-cyan-400',    dot: 'bg-cyan-500' },
-  'Completed':        { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  'Cancelled':        { bg: 'bg-red-100 dark:bg-red-900/30',     text: 'text-red-700 dark:text-red-400',     dot: 'bg-red-500' },
-  'Discrepancy':      { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', dot: 'bg-orange-500' },
-  // Job Order statuses
-  'Pending':          { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
-  'Distributed':      { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  // Vehicle statuses
-  'Available':        { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  'In Transit':       { bg: 'bg-blue-100 dark:bg-blue-900/30',   text: 'text-blue-700 dark:text-blue-400',   dot: 'bg-blue-500' },
-  'On Duty':          { bg: 'bg-blue-100 dark:bg-blue-900/30',   text: 'text-blue-700 dark:text-blue-400',   dot: 'bg-blue-500' },
-  'Off Duty':         { bg: 'bg-slate-100 dark:bg-slate-800',    text: 'text-slate-600 dark:text-slate-400', dot: 'bg-slate-400' },
-  'Under Maintenance':{ bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', dot: 'bg-orange-500' },
-  'Under Repair':     { bg: 'bg-red-100 dark:bg-red-900/30',     text: 'text-red-700 dark:text-red-400',     dot: 'bg-red-500' },
-  'On Leave':         { bg: 'bg-purple-100 dark:bg-purple-900/30', text: 'text-purple-700 dark:text-purple-400', dot: 'bg-purple-500' },
-  'Deactivated':      { bg: 'bg-gray-100 dark:bg-gray-800',      text: 'text-gray-500 dark:text-gray-400',   dot: 'bg-gray-400' },
-  // Schedule statuses
-  'Unassigned':       { bg: 'bg-slate-100 dark:bg-slate-800',    text: 'text-slate-600 dark:text-slate-400', dot: 'bg-slate-400' },
-  'In Progress':      { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
-  // Payment
-  'Paid':             { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  'Partial':          { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
+// Spec bms/0076: one colour per meaning. Grey: not started or neutral. Blue: active or informational.
+// Light blue: paused, so it looks switched off. Yellow: a warning or something waiting. Green: success
+// or complete. Red: an error or a critical state.
+type Tone = 'grey' | 'blue' | 'paused' | 'yellow' | 'green' | 'red';
+
+const TONES: Record<Tone, { bg: string; text: string; dot: string; outline: string; solid: string }> = {
+  grey:   { bg: 'bg-slate-100 dark:bg-slate-800',          text: 'text-slate-600 dark:text-slate-300',  dot: 'bg-slate-400',  outline: 'border-slate-400 bg-slate-50 text-slate-600 dark:border-slate-500 dark:bg-slate-800 dark:text-slate-300',      solid: 'border-slate-300 bg-slate-50 text-slate-600 dark:border-slate-500 dark:bg-slate-800 dark:text-slate-300' },
+  blue:   { bg: 'bg-blue-100 dark:bg-blue-900/30',         text: 'text-blue-700 dark:text-blue-400',    dot: 'bg-blue-500',   outline: 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-400',        solid: 'border-blue-500 bg-blue-100 text-blue-700 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-400' },
+  paused: { bg: 'bg-sky-50 dark:bg-sky-900/20',            text: 'text-sky-500 dark:text-sky-300',      dot: 'bg-sky-300',    outline: 'border-sky-300 bg-sky-50 text-sky-500 dark:border-sky-500 dark:bg-sky-900/20 dark:text-sky-300',              solid: 'border-sky-300 bg-sky-50 text-sky-500 dark:border-sky-500 dark:bg-sky-900/20 dark:text-sky-300' },
+  yellow: { bg: 'bg-yellow-100 dark:bg-yellow-900/30',     text: 'text-yellow-700 dark:text-yellow-400', dot: 'bg-yellow-500', outline: 'border-yellow-400 bg-yellow-50 text-yellow-700 dark:border-yellow-400 dark:bg-yellow-900/30 dark:text-yellow-400', solid: 'border-yellow-400 bg-yellow-50 text-yellow-700 dark:border-yellow-400 dark:bg-yellow-900/30 dark:text-yellow-400' },
+  green:  { bg: 'bg-green-100 dark:bg-green-900/30',       text: 'text-green-700 dark:text-green-400',  dot: 'bg-green-500',  outline: 'border-green-400 bg-green-50 text-green-700 dark:border-green-400 dark:bg-green-900/30 dark:text-green-400',  solid: 'border-green-400 bg-green-100 text-green-700 dark:border-green-400 dark:bg-green-900/30 dark:text-green-400' },
+  red:    { bg: 'bg-red-100 dark:bg-red-900/30',           text: 'text-red-700 dark:text-red-400',      dot: 'bg-red-500',    outline: 'border-red-400 bg-red-50 text-red-700 dark:border-red-400 dark:bg-red-900/30 dark:text-red-400',              solid: 'border-red-400 bg-red-50 text-red-700 dark:border-red-400 dark:bg-red-900/30 dark:text-red-400' },
+};
+
+const STATUS_TONE: Record<string, Tone> = {
+  // Booking
+  'For Plotting': 'grey', 'Confirmed': 'blue', 'Scheduled': 'blue', 'Assigned': 'blue',
+  'Needs Reschedule': 'yellow', 'For Verification': 'yellow', 'Rescheduled': 'blue',
+  'Completed': 'green', 'Cancelled': 'red', 'Discrepancy': 'red',
+  // Job order and payment
+  'Pending': 'yellow', 'Distributed': 'green', 'Paid': 'green', 'Partial': 'yellow',
+  // Fleet and crew
+  'Available': 'green', 'In Transit': 'blue', 'On Duty': 'blue', 'Off Duty': 'grey',
+  'Under Maintenance': 'yellow', 'Under Repair': 'red', 'On Leave': 'paused', 'Deactivated': 'grey',
+  // Schedule
+  'Unassigned': 'grey', 'In Progress': 'blue',
   // Arrival
-  'On Time':          { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  'Delayed':          { bg: 'bg-red-100 dark:bg-red-900/30',     text: 'text-red-700 dark:text-red-400',     dot: 'bg-red-500' },
-  // Post-service statuses
-  'Pending Review':   { bg: 'bg-amber-100 dark:bg-amber-900/30', text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
-  'Finalized':        { bg: 'bg-blue-100 dark:bg-blue-900/30',   text: 'text-blue-700 dark:text-blue-400',   dot: 'bg-blue-500' },
-  'Issue Reported':   { bg: 'bg-red-100 dark:bg-red-900/30',     text: 'text-red-700 dark:text-red-400',     dot: 'bg-red-500' },
-  // User
-  'Active':           { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  'Inactive':         { bg: 'bg-slate-100 dark:bg-slate-800',    text: 'text-slate-600 dark:text-slate-400', dot: 'bg-slate-400' },
-  // Daily Sales
-  'Submitted':        { bg: 'bg-emerald-100 dark:bg-emerald-900/30', text: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  'Draft':            { bg: 'bg-slate-100 dark:bg-slate-800',    text: 'text-slate-600 dark:text-slate-400', dot: 'bg-slate-400' },
+  'On Time': 'green', 'Delayed': 'red',
+  // Post-service
+  'Pending Review': 'yellow', 'Finalized': 'green', 'Issue Reported': 'red',
+  // User and daily sales
+  'Active': 'blue', 'Approved': 'green', 'Rejected': 'red', 'Withdrawn': 'grey', 'Inactive': 'grey', 'Submitted': 'green', 'Draft': 'grey',
 };
 
-const OUTLINE_STATUS_COLORS: Record<string, string> = {
-  'For Plotting': 'border-amber-400 bg-amber-50 text-amber-600 dark:border-amber-400 dark:bg-amber-900/30 dark:text-amber-400',
-  Confirmed: 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-400 dark:bg-indigo-900/30 dark:text-indigo-400',
-  Scheduled: 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-400 dark:bg-indigo-900/30 dark:text-indigo-400',
-  Assigned: 'border-indigo-400 bg-indigo-50 text-indigo-600 dark:border-indigo-400 dark:bg-indigo-900/30 dark:text-indigo-400',
-  'Needs Reschedule': 'border-rose-400 bg-rose-50 text-rose-600 dark:border-rose-400 dark:bg-rose-900/30 dark:text-rose-400',
-  'For Verification': 'border-violet-400 bg-violet-50 text-violet-600 dark:border-violet-400 dark:bg-violet-900/30 dark:text-violet-400',
-  Rescheduled: 'border-cyan-400 bg-cyan-50 text-cyan-600 dark:border-cyan-400 dark:bg-cyan-900/30 dark:text-cyan-400',
-  Completed: 'border-emerald-400 bg-emerald-50 text-emerald-600 dark:border-emerald-400 dark:bg-emerald-900/30 dark:text-emerald-400',
-  Cancelled: 'border-red-400 bg-red-50 text-red-600 dark:border-red-400 dark:bg-red-900/30 dark:text-red-400',
-  Discrepancy: 'border-orange-400 bg-orange-50 text-orange-600 dark:border-orange-400 dark:bg-orange-900/30 dark:text-orange-400',
-  'Pending Review': 'border-amber-400 bg-amber-50 text-amber-600 dark:border-amber-400 dark:bg-amber-900/30 dark:text-amber-400',
-  Finalized: 'border-blue-400 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-900/30 dark:text-blue-400',
-  'Issue Reported': 'border-red-400 bg-red-50 text-red-600 dark:border-red-400 dark:bg-red-900/30 dark:text-red-400',
-  Submitted: 'border-emerald-400 bg-emerald-50 text-emerald-600 dark:border-emerald-400 dark:bg-emerald-900/30 dark:text-emerald-400',
-  Draft: 'border-slate-400 bg-slate-50 text-slate-600 dark:border-slate-500 dark:bg-slate-800 dark:text-slate-300',
-  Pending: 'border-amber-400 bg-amber-50 text-amber-600 dark:border-amber-400 dark:bg-amber-900/30 dark:text-amber-400',
-  Distributed: 'border-emerald-400 bg-emerald-50 text-emerald-600 dark:border-emerald-400 dark:bg-emerald-900/30 dark:text-emerald-400',
-  Paid: 'border-emerald-400 bg-emerald-50 text-emerald-600 dark:border-emerald-400 dark:bg-emerald-900/30 dark:text-emerald-400',
-  Partial: 'border-amber-400 bg-amber-50 text-amber-600 dark:border-amber-400 dark:bg-amber-900/30 dark:text-amber-400',
-};
+const LABELS: Record<string, string> = { Scheduled: 'Assigned' };
 
-const JOB_ORDER_STATUS_COLORS: Record<string, string> = {
-  Paid: 'border-green-400 bg-green-100 text-green-600 dark:border-green-400 dark:bg-green-900/30 dark:text-green-400',
-  Distributed: 'border-green-400 bg-green-100 text-green-600 dark:border-green-400 dark:bg-green-900/30 dark:text-green-400',
-  Assigned: 'border-green-400 bg-green-100 text-green-600 dark:border-green-400 dark:bg-green-900/30 dark:text-green-400',
-  Pending: 'border-orange-400 bg-orange-50 text-orange-600 dark:border-orange-400 dark:bg-orange-900/30 dark:text-orange-400',
-  Partial: 'border-orange-400 bg-orange-50 text-orange-600 dark:border-orange-400 dark:bg-orange-900/30 dark:text-orange-400',
-};
-
-const JOB_ORDER_PAYMENT_COLORS: Record<string, string> = {
-  Paid: 'border-green-400 bg-green-100 text-green-600 dark:border-green-400 dark:bg-green-900/30 dark:text-green-400',
-  Pending: 'border-red-400 bg-red-50 text-red-600 dark:border-red-400 dark:bg-red-900/30 dark:text-red-400',
-  Partial: 'border-orange-400 bg-orange-50 text-orange-600 dark:border-orange-400 dark:bg-orange-900/30 dark:text-orange-400',
-};
+const toneOf = (status: string) => TONES[STATUS_TONE[status] ?? 'grey'];
+const JOB_ORDER_FALLBACK = TONES.grey.solid;
 
 export default function StatusBadge({ status, size = 'default', variant = 'default', showDot = false }: StatusBadgeProps) {
-  const cfg = STATUS_CONFIG[status] ?? { bg: 'bg-gray-100', text: 'text-gray-600', dot: 'bg-gray-400' };
+  const tone = toneOf(status);
+  const cfg = { ...tone, label: LABELS[status] };
   const padding = size === 'xs' ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs';
   if (variant === 'outline') {
-    const outlineColor = OUTLINE_STATUS_COLORS[status] ?? 'border-slate-400 text-slate-600 dark:border-slate-500 dark:text-slate-300';
+    const outlineColor = tone.outline;
     return (
       <span className={`inline-flex items-center ${showDot ? 'gap-1.5' : ''} rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap ${outlineColor}`}>
         {showDot && cfg.dot && <span className={`h-2 w-2 shrink-0 rounded-full ${cfg.dot}`} aria-hidden="true" />}
@@ -99,8 +58,7 @@ export default function StatusBadge({ status, size = 'default', variant = 'defau
     );
   }
   if (variant === 'job-order' || variant === 'job-order-status' || variant === 'job-order-payment') {
-    const colors = variant === 'job-order-payment' ? JOB_ORDER_PAYMENT_COLORS : JOB_ORDER_STATUS_COLORS;
-    const jobOrderColor = colors[status] ?? 'border-slate-300 bg-slate-50 text-slate-600 dark:border-slate-500 dark:bg-slate-800 dark:text-slate-300';
+    const jobOrderColor = status in STATUS_TONE ? tone.solid : JOB_ORDER_FALLBACK;
     return (
       <span className={`inline-flex items-center justify-center rounded-full border px-3 py-0.5 text-[10px] font-medium uppercase whitespace-nowrap ${jobOrderColor}`}>
         {cfg.label ?? status}
