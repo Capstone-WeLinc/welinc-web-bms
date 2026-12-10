@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as Popover from '@radix-ui/react-popover';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Bell, BellRing, CheckCheck, TriangleAlert, X } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, Settings, TriangleAlert, X } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import { useApp } from '../../contexts/AppContext';
 import { api } from '../../lib/api';
+import { desktopNotificationState, showDesktopNotification } from '../../lib/desktopPopups';
+import NotificationSettings from './NotificationSettings';
 
 /**
  * The bell (spec bms/0021), laid out like the VRMS bell (spec bms/0027 section 3, after VRMS spec 0031): a 40px
@@ -140,12 +142,16 @@ export default function NotificationBell() {
   const [filter, setFilter] = useState<Filter>('unread');
   const [shown, setShown] = useState(PAGE_SIZE);
   const [spoken, setSpoken] = useState('');
+  const [view, setView] = useState<'inbox' | 'settings'>('inbox');
+  // The latest `openNotification`, for a desktop pop-up clicked later
+  const openRef = useRef<(item: Notification) => void>(() => undefined);
   // Ids already shown, so only notifications that arrive while the app is open pop up a toast
   const seenRef = useRef<Set<string> | null>(null);
   const inFlightRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (!user || inFlightRef.current || document.visibilityState !== 'visible') return;
+    if (!user || inFlightRef.current) return;
+    if (document.visibilityState !== 'visible' && desktopNotificationState() !== 'on') return;
     inFlightRef.current = true;
     try {
       const { data } = await api.get<NotificationPage>('/notifications');
@@ -156,6 +162,9 @@ export default function NotificationBell() {
       setNotifications(items);
       setUnreadCount(data.unread ?? items.filter((item) => !item.read).length);
       setStatus('ready');
+      if (document.visibilityState !== 'visible') {
+        fresh.forEach((item) => showDesktopNotification(item, () => openRef.current(item)));
+      }
       if (fresh.length > 0) {
         toast.info(fresh.length === 1 ? fresh[0].title : `${fresh.length} new updates`, { description: fresh[0].message });
         // New items are announced politely, whether or not the panel is open (as in VRMS)
@@ -190,6 +199,7 @@ export default function NotificationBell() {
   const onOpenChange = (next: boolean) => {
     setOpen(next);
     if (next) {
+      setView('inbox');
       setFilter('unread');
       setShown(PAGE_SIZE);
       void refresh();
@@ -215,6 +225,8 @@ export default function NotificationBell() {
     if (item.href) navigate(item.href);
   };
 
+  openRef.current = openNotification;
+
   const filtered = filter === 'unread' ? notifications.filter((item) => !item.read) : notifications;
   const visible = filtered.slice(0, shown);
   const badge = unreadCount > 0 ? (unreadCount > 99 ? '99+' : String(unreadCount)) : null;
@@ -238,7 +250,9 @@ export default function NotificationBell() {
     </button>
   );
 
-  const panel = (
+  const panel = view === 'settings' ? (
+    <NotificationSettings onBack={() => setView('inbox')} onChanged={() => void refresh()} />
+  ) : (
     <section aria-label="Notifications" className="flex h-full min-h-0 flex-col text-left">
       <header className={`flex flex-col gap-3 border-b ${T.divider} px-4 pb-3 pt-4`}>
         <div className="flex items-center gap-2 pr-12 sm:pr-0">
@@ -246,6 +260,9 @@ export default function NotificationBell() {
           <button type="button" disabled={unreadCount === 0} onClick={markAllRead} className={GHOST_BUTTON}>
             <CheckCheck aria-hidden="true" className="size-4" />
             Mark all read
+          </button>
+          <button type="button" onClick={() => setView('settings')} aria-label="Notification settings" title="Notification settings" className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg ${T.muted} ${T.accentHover} ${T.ring}`}>
+            <Settings aria-hidden="true" className="size-4" />
           </button>
         </div>
         <div role="group" aria-label="Show" className="inline-flex h-10 max-w-full shrink-0 items-center gap-0.5 self-start rounded-lg bg-[#e6e9f2] p-[3px]">
