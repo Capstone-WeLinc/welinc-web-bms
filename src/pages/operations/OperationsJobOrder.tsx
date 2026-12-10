@@ -16,6 +16,7 @@ import {
   Download,
   MoreVertical,
   ClipboardList,
+  Clock3,
   CheckCircle2,
   TriangleAlert,
 } from 'lucide-react';
@@ -89,7 +90,7 @@ export default function OperationsJobOrder() {
   const { user } = useApp();
   const [search, setSearch] = useState('');
   const [serviceDateFilter, setServiceDateFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Distributed'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Distributed'>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
   const [viewJobOrder, setViewJobOrder] = useState<JobOrder | null>(null);
@@ -398,6 +399,7 @@ export default function OperationsJobOrder() {
       {/* Compact cards: 260px each, left-aligned, 16px apart, wrapping on small screens. */}
       <div className="flex flex-wrap gap-4">
         <div className="w-[260px] max-w-full"><KPICard label="Total Job Orders" value={list.counts.total} icon={ClipboardList} iconColor="#1a1f6e" variant="dashboard-compact" /></div>
+        <div className="w-[260px] max-w-full"><KPICard label="Pending" value={list.counts.pending} icon={Clock3} iconColor="#f59e0b" variant="dashboard-compact" /></div>
         <div className="w-[260px] max-w-full"><KPICard label="Distributed" value={list.counts.distributed} icon={CheckCircle2} iconColor="#10b981" variant="dashboard-compact" /></div>
       </div>
 
@@ -432,7 +434,7 @@ export default function OperationsJobOrder() {
                 Clear date
               </button>
             )}
-            <StatusFilter options={['All', 'Distributed'] as const} value={statusFilter} onChange={setStatusFilter} />
+            <StatusFilter options={['All', 'Pending', 'Distributed'] as const} value={statusFilter} onChange={setStatusFilter} />
             <button type="button" onClick={() => { void exportPdf(); }} className="inline-flex h-11 w-fit items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
               PDF
               <Download className="h-4 w-4" aria-hidden="true" />
