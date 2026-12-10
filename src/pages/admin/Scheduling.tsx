@@ -9,6 +9,7 @@ import ModalHeader from '../../components/ui/ModalHeader';
 import ScheduleDetailsDialog from '../../components/shared/ScheduleDetailsDialog';
 import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
+import MaintenanceReviews from '../../components/scheduling/MaintenanceReviews';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from '../../lib/toast';
@@ -194,11 +195,12 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const truckReasons = Object.fromEntries(Object.values(impacts).map(impact => [impact.bookingUuid, impact.reason]));
   // Spec bms/0072: confirmed VMMS maintenance, shown on the calendar
   const [maintenanceBlocks, setMaintenanceBlocks] = useState<MaintenanceBlock[]>([]);
-  useEffect(() => {
+  const loadMaintenanceBlocks = useCallback(() => {
     api.get<{ items: MaintenanceBlock[] }>('/scheduling/maintenance-blocks')
       .then(response => setMaintenanceBlocks(response.data?.items ?? []))
       .catch(() => setMaintenanceBlocks([]));
   }, []);
+  useEffect(loadMaintenanceBlocks, [loadMaintenanceBlocks]);
   const paginated = filtered.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
 
   // Reset to page 1 when search or filter changes
@@ -534,6 +536,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   return (
     <div className="space-y-6">
       <PageHeader icon={CalendarCheck} title="SCHEDULING" subtitle={<>Schedule bookings and assigns <span className="font-medium text-[#d4a72c]">trucks and teams</span>.</>} subtitleClassName="mt-1 text-sm text-slate-500" />
+      <MaintenanceReviews onDecided={loadMaintenanceBlocks} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KPICard label="For Plotting" value={forPlotting} icon={Truck} iconColor="#f59e0b" variant="dashboard-compact" />
