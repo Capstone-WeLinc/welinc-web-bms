@@ -4,17 +4,19 @@ import { api } from '../../lib/api';
 import { toast } from '../../lib/toast';
 
 /** Spec bms/0072: VMMS maintenance waiting for review. The truck is already blocked on these dates. */
-type Review = { id: string; plateNumber: string; startDate: string; endDate: string; workOrderNumber: string };
+type Review = { id: string; plateNumber: string; startDate: string; endDate: string; workOrderNumber: string; reviewReason: string | null };
+type Feed = { stale: boolean; lastReadAt: string | null };
 
 export default function MaintenanceReviews({ onDecided }: { onDecided: () => void }) {
   const [items, setItems] = useState<Review[]>([]);
+  const [feed, setFeed] = useState<Feed | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    api.get<{ items: Review[] }>('/scheduling/maintenance-reviews')
-      .then(({ data }) => setItems(data?.items ?? []))
+    api.get<{ items: Review[]; feed?: Feed }>('/scheduling/maintenance-reviews')
+      .then(({ data }) => { setItems(data?.items ?? []); setFeed(data?.feed ?? null); })
       .catch(() => setItems([]));
   }, []);
   useEffect(load, [load]);
@@ -23,7 +25,7 @@ export default function MaintenanceReviews({ onDecided }: { onDecided: () => voi
     setBusy(true);
     try {
       await api.post(`/scheduling/maintenance-reviews/${item.id}/${action}`, action === 'reject' ? { reason: reason.trim() } : {});
-      toast.success(action === 'approve' ? 'Maintenance approved' : 'Maintenance rejected');
+      toast.success(action === 'approve' ? 'Maintenance approved' : 'Rejection saved. The truck stays blocked.');
       setRejecting(null);
       setReason('');
       onDecided();
@@ -35,7 +37,7 @@ export default function MaintenanceReviews({ onDecided }: { onDecided: () => voi
     }
   };
 
-  if (!items.length) return null;
+  if (!items.length && !feed?.stale) return null;
   const button = 'h-9 rounded-lg px-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50';
 
   return (
@@ -43,12 +45,18 @@ export default function MaintenanceReviews({ onDecided }: { onDecided: () => voi
       <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
         <Wrench aria-hidden="true" className="size-4" /> Maintenance to review ({items.length})
       </h2>
-      <p className="mt-1 text-xs text-slate-600">These trucks cannot be assigned on these dates until you decide. Approving also flags booked trips.</p>
+      <p className="mt-1 text-xs text-slate-600">These trucks cannot be assigned on these dates. Approving also flags booked trips. Rejecting records your reason; the block stays until VMMS changes the schedule.</p>
+      {feed?.stale && (
+        <p role="status" className="mt-2 text-xs font-semibold text-red-700">
+          VMMS schedules are out of date. {feed.lastReadAt ? `Last read ${new Date(feed.lastReadAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}.` : 'Not read since BMS started.'} Check with VMMS before assigning.
+        </p>
+      )}
       <ul className="mt-3 divide-y divide-amber-200">
         {items.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
             <p className="text-sm text-slate-800">
               <span className="font-semibold">{item.plateNumber}</span> · {item.workOrderNumber} · {item.startDate === item.endDate ? item.startDate : `${item.startDate} to ${item.endDate}`}
+              {item.reviewReason && <span className="block text-xs text-red-700">Rejected: {item.reviewReason}. Tell VMMS.</span>}
             </p>
             {rejecting === item.id ? (
               <div className="flex flex-wrap items-center gap-2">
