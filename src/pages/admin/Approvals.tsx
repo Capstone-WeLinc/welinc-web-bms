@@ -113,7 +113,10 @@ export default function Approvals() {
     if (!selected) return;
     setBusy(true);
     try {
-      await api.post(`/approvals/${selected.type}/${encodeURIComponent(selected.id)}/${choice}`, choice === 'reject' ? { reason } : {});
+      const body = selected.type === 'crew'
+        ? { reason: reason?.trim() ?? '' }
+        : choice === 'reject' ? { reason } : {};
+      await api.post(`/approvals/${selected.type}/${encodeURIComponent(selected.id)}/${choice}`, body);
       toast.success(choice === 'approve' ? 'Approved. You can find it in History.' : 'Rejected. You can find it in History.');
       setSelected(null); setDetail(null); await load(true);
     } catch (requestError: unknown) {
