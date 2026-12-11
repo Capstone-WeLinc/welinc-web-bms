@@ -70,6 +70,9 @@ export interface Booking {
   specialInstructions?: string;
   opsRemarks?: string;
   createdAt?: string;
+  archivedAt?: string | null;
+  archiveBusinessDate?: string | null;
+  archivedBy?: string | null;
   // Extended booking details
   fullName?: string;
   contact?: string;

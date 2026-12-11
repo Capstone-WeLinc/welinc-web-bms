@@ -90,7 +90,7 @@ export function getNavItems(role: UserRole): NavEntry[] {
         },
         {
           type: 'section', label: 'Booking Management', icon: CalendarCheck, items: [
-            { label: 'Booking', path: '/admin/booking', icon: Truck },
+            { label: 'Bookings', path: '/admin/booking', icon: Truck },
             { label: 'Scheduling', path: '/admin/scheduling', icon: CalendarCheck },
             { label: 'Job Order', path: '/admin/job-order', icon: ClipboardList },
             { label: 'Vehicle & Team Availability', path: '/admin/vehicle-availability', icon: UserCheck },

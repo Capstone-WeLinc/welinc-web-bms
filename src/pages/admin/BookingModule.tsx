@@ -3,6 +3,8 @@ import { useAffectedRepairs } from '../../lib/repairs';
 import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 import DuplicateFlag from '../../components/shared/DuplicateFlag';
 import { useDuplicates } from '../../lib/duplicates';
+import BookingTabs, { type BookingTab } from '../../components/booking/BookingTabs';
+import BookingArchive from '../shared/BookingArchive';
 import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect } from 'react';
@@ -35,6 +37,13 @@ export default function Bookings() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: BookingTab = searchParams.get('tab') === 'archived' ? 'archived' : 'bookings';
+  const changeTab = (tab: BookingTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'archived') next.set('tab', 'archived');
+    else next.delete('tab');
+    setSearchParams(next);
+  };
   const [statusFilter, setStatusFilter] = useState<BookingFilter>('All');
   const [viewBooking, setViewBooking] = useState<Booking | null>(null);
   const [discrepancyModal, setDiscrepancyModal] = useState<Booking | null>(null);
@@ -100,6 +109,7 @@ export default function Bookings() {
   // The page shown refreshes every 5 seconds, on focus and when a booking's status changes, as before
   const refreshList = list.refresh;
   useEffect(() => {
+    if (activeTab === 'archived') return;
     const refreshBookings = () => { void refreshList(); };
     const unsubscribe = subscribeToBookingStatusUpdates(refreshBookings);
     window.addEventListener('focus', refreshBookings);
@@ -109,7 +119,22 @@ export default function Bookings() {
       window.removeEventListener('focus', refreshBookings);
       window.clearInterval(refreshId);
     };
-  }, [refreshList]);
+  }, [refreshList, activeTab]);
+
+  if (activeTab === 'archived') {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          icon={Truck}
+          title="BOOKING"
+          subtitle="Search and view completed bookings archived by the end-of-day process."
+          subtitleClassName="mt-1 text-sm text-slate-500"
+        />
+        <BookingTabs activeTab={activeTab} onChange={changeTab} />
+        <BookingArchive />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -123,6 +148,8 @@ export default function Bookings() {
           <DateRangeFilter from={dateFrom} to={dateTo} onFromChange={setDateFrom} onToChange={setDateTo} onClear={() => { setDateFrom(''); setDateTo(''); }} />
         </div>}
       />
+
+      <BookingTabs activeTab={activeTab} onChange={changeTab} />
 
       <WelincReviewPanel />
 

@@ -3,6 +3,8 @@ import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
 import DuplicateFlag from '../../components/shared/DuplicateFlag';
 import { useDuplicates } from '../../lib/duplicates';
+import BookingTabs, { type BookingTab } from '../../components/booking/BookingTabs';
+import BookingArchive from '../shared/BookingArchive';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import ModalHeader from '../../components/ui/ModalHeader';
@@ -72,6 +74,13 @@ export default function Bookings() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: BookingTab = searchParams.get('tab') === 'archived' ? 'archived' : 'bookings';
+  const changeTab = (tab: BookingTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'archived') next.set('tab', 'archived');
+    else next.delete('tab');
+    setSearchParams(next);
+  };
   const [statusFilter, setStatusFilter] = useState<BookingFilter>('All');
   const [viewBooking, setViewBooking] = useState<Booking | null>(null);
   const [editTouched, setEditTouched] = useState<Set<string>>(new Set());
@@ -330,6 +339,7 @@ export default function Bookings() {
   }
 
   useEffect(() => {
+    if (activeTab === 'archived') return;
     let mounted = true;
     const refreshPending = () => api.get<Array<{ type: string; bookingId?: string; status: string }>>('/approvals/mine')
       .then(({ data }) => { if (mounted) setPendingChangeIds(new Set(data.filter(item => item.type === 'booking' && item.status === 'Pending' && item.bookingId).map(item => item.bookingId!))); })
@@ -338,7 +348,22 @@ export default function Bookings() {
     const timer = window.setInterval(refreshPending, 60000);
     window.addEventListener('focus', refreshPending);
     return () => { mounted = false; window.clearInterval(timer); window.removeEventListener('focus', refreshPending); };
-  }, []);
+  }, [activeTab]);
+
+  if (activeTab === 'archived') {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          icon={CalendarDays}
+          title="BOOKING"
+          subtitle="Search and view completed bookings archived by the end-of-day process."
+          subtitleClassName="mt-1 text-sm text-slate-500"
+        />
+        <BookingTabs activeTab={activeTab} onChange={changeTab} />
+        <BookingArchive />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -358,6 +383,7 @@ export default function Bookings() {
         </div>}
       />
 
+      <BookingTabs activeTab={activeTab} onChange={changeTab} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
         {kpis.map(({ label, value, color, icon: Icon }) => (
