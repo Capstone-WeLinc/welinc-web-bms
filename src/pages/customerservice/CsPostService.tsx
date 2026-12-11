@@ -65,7 +65,7 @@ export interface CustomerServiceBooking extends Omit<Booking, 'version'> {
   returnedAt?: string | null;
   returnedBy?: string | null;
   returnReason?: string | null;
-  addOnItems?: { name: string; price: number }[];
+  addOnItems?: { name: string; price: number; quantity?: number }[];
   addOnTotal?: number;
   /** Booking amount plus the record's add-ons */
   amountDue?: number | null;
@@ -74,6 +74,40 @@ export interface CustomerServiceBooking extends Omit<Booking, 'version'> {
 }
 
 type FilterTab = 'All' | 'Pending Review' | 'Returned' | 'Completed' | 'Issue Reported';
+const MAX_POST_SERVICE_ADD_ON_UNITS = 50;
+
+type AddOnDisplayItem = { name: string; price: number | null; quantity: number };
+
+function addOnNameKey(name: string) {
+  return name.normalize('NFKC').toLowerCase().replace(/×/g, 'x').replace(/\s+/g, '');
+}
+
+function canonicalAddOnName(name: string) {
+  return PROTECTIVE_MATERIALS.find((material) => addOnNameKey(material.name) === addOnNameKey(name))?.name ?? name;
+}
+
+function addOnDisplayItems(booking: CustomerServiceBooking): AddOnDisplayItem[] {
+  const items = new Map<string, AddOnDisplayItem>();
+  for (const item of booking.addOnItems ?? []) {
+    const name = canonicalAddOnName(item.name);
+    const key = addOnNameKey(name);
+    const quantity = typeof item.quantity === 'number' && Number.isSafeInteger(item.quantity) && item.quantity > 0
+      ? item.quantity
+      : 1;
+    const existing = items.get(key);
+    items.set(key, {
+      name,
+      price: item.price,
+      quantity: (existing?.quantity ?? 0) + quantity,
+    });
+  }
+  for (const rawName of Array.isArray(booking.additionalMaterials) ? booking.additionalMaterials : []) {
+    const name = canonicalAddOnName(rawName);
+    const key = addOnNameKey(name);
+    if (!items.has(key)) items.set(key, { name, price: null, quantity: 1 });
+  }
+  return [...items.values()];
+}
 
 function formatPostServiceDate(value?: string | null) {
   if (!value) return 'Not recorded';
@@ -112,11 +146,8 @@ function formatDateTime(value?: string | null) {
  */
 function DriverReport({ booking }: { booking: CustomerServiceBooking }) {
   if (!booking.submittedAt && !booking.reportedPaymentMethod && booking.reportedOdometerKm == null) return null;
-  // Priced add-ons; a record saved before add-ons were priced only has their names
   const priced = booking.addOnItems ?? [];
-  const items: { name: string; price: number | null }[] = priced.length
-    ? priced
-    : (Array.isArray(booking.additionalMaterials) ? booking.additionalMaterials : []).map((name) => ({ name, price: null }));
+  const items = addOnDisplayItems(booking);
   return (
     <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
       <SectionHeading>Submitted from the mobile app</SectionHeading>
@@ -137,7 +168,7 @@ function DriverReport({ booking }: { booking: CustomerServiceBooking }) {
         <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
           {items.map((item) => (
             <li key={item.name} className="flex items-center justify-between px-3 py-2 text-sm">
-              <span className="text-slate-800">{item.name}</span><span className="font-medium text-slate-900">{item.price === null ? 'Not priced' : formatAmount(item.price)}</span>
+              <span className="text-slate-800">{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span><span className="font-medium text-slate-900">{item.price === null ? 'Not priced' : formatAmount(item.price * item.quantity)}</span>
             </li>
           ))}
           {priced.length > 0 && (
@@ -254,6 +285,7 @@ export function PostServiceDetails({
 }) {
   const status = getCustomerServiceStatus(booking);
   const arrival = formatArrivalTime(booking.arrivalTime);
+  const tripAddOns = addOnDisplayItems(booking);
   return <>
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f1f4fa] p-4">
       <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
@@ -302,7 +334,24 @@ export function PostServiceDetails({
         </div>
         <div className="mt-3 rounded-xl border-l-[3px] border-[#e8b800] bg-slate-50 p-3"><p className="text-sm text-slate-600">Completion notes</p><p className={`mt-1 break-words text-sm leading-relaxed ${booking.completionNotes ? 'text-slate-800' : 'text-slate-400'}`}>{booking.completionNotes || 'No notes recorded.'}</p></div>
       </section>
-      {Array.isArray(booking.additionalMaterials) && booking.additionalMaterials.length > 0 && <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm"><SectionHeading>Trip add-ons</SectionHeading><p className="mt-3 text-sm leading-relaxed text-slate-800">{booking.additionalMaterials.join(', ')}</p></section>}
+      {tripAddOns.length > 0 && (
+        <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+          <SectionHeading>Trip add-ons</SectionHeading>
+          <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {tripAddOns.map((item) => (
+              <li key={item.name} className="flex items-center justify-between px-3 py-2 text-sm">
+                <span className="text-slate-800">{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span>
+                <span className="font-medium text-slate-900">{item.price === null ? 'Not priced' : formatAmount(item.price * item.quantity)}</span>
+              </li>
+            ))}
+            {booking.addOnItems?.length ? (
+              <li className="flex items-center justify-between bg-slate-50 px-3 py-2 text-sm font-semibold text-[#1a1f6e]">
+                <span>Add-ons total</span><span>{formatAmount(booking.addOnTotal ?? 0)}</span>
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      )}
       {booking.issueReported && <section className="rounded-2xl border border-red-200 bg-red-50 p-4"><SectionHeading>Issue details</SectionHeading><p className="mt-3 text-sm leading-relaxed text-red-800">{booking.issueDetails || 'No details provided.'}</p></section>}
     </div>
     <footer className="flex shrink-0 justify-end border-t border-slate-200 bg-white px-4 py-3"><DialogClose className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Close</DialogClose></footer>
@@ -319,7 +368,7 @@ export default function CsPostService() {
   const [selectedBooking, setSelectedBooking] = useState<CustomerServiceBooking | null>(null);
   const [viewBooking, setViewBooking] = useState<CustomerServiceBooking | null>(null);
 
-  const [additionalMaterials, setAdditionalMaterials] = useState<string[]>([]);
+  const [addOnQuantities, setAddOnQuantities] = useState<Record<string, number>>({});
   const [arrivalTime, setArrivalTime] = useState('');
   const [arrivalHour, setArrivalHour] = useState('');
   const [arrivalMinute, setArrivalMinute] = useState('');
@@ -411,7 +460,11 @@ export default function CsPostService() {
     setSelectedBooking(booking);
     setReturning(false);
     setReturnReason('');
-    setAdditionalMaterials(Array.isArray(booking.additionalMaterials) ? booking.additionalMaterials : []);
+    const quantities: Record<string, number> = {};
+    for (const item of addOnDisplayItems(booking)) {
+      quantities[item.name] = item.quantity;
+    }
+    setAddOnQuantities(quantities);
     const existingArrivalTime = booking.arrivalTime ? formatTimeOnly(booking.arrivalTime) : '';
     const timeParts = existingArrivalTime.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
     setArrivalTime(existingArrivalTime);
@@ -441,6 +494,51 @@ export default function CsPostService() {
     setSelectedBooking(null);
   }
 
+  function selectedAddOnUnits(quantities = addOnQuantities) {
+    return Object.values(quantities).reduce((total, quantity) => total + quantity, 0);
+  }
+
+  function addOnUnitPrice(name: string) {
+    return selectedBooking?.addOnItems?.find((item) => addOnNameKey(item.name) === addOnNameKey(name))?.price ??
+      PROTECTIVE_MATERIALS.find((material) => addOnNameKey(material.name) === addOnNameKey(name))?.price ??
+      0;
+  }
+
+  function addOnTotalCents(quantities = addOnQuantities) {
+    return Object.entries(quantities).reduce(
+      (total, [name, quantity]) => total + Math.round(addOnUnitPrice(name) * 100) * quantity,
+      0,
+    );
+  }
+
+  function toggleAddOn(name: string) {
+    setAddOnQuantities((current) => {
+      if (current[name]) {
+        const next = { ...current };
+        delete next[name];
+        return next;
+      }
+      if (selectedAddOnUnits(current) >= MAX_POST_SERVICE_ADD_ON_UNITS) return current;
+      return { ...current, [name]: 1 };
+    });
+  }
+
+  function changeAddOnQuantity(name: string, delta: -1 | 1) {
+    setAddOnQuantities((current) => {
+      const quantity = current[name] ?? 0;
+      if (delta > 0) {
+        if (selectedAddOnUnits(current) >= MAX_POST_SERVICE_ADD_ON_UNITS) return current;
+        return { ...current, [name]: quantity + 1 };
+      }
+      if (quantity <= 1) {
+        const next = { ...current };
+        delete next[name];
+        return next;
+      }
+      return { ...current, [name]: quantity - 1 };
+    });
+  }
+
   /** The form's required details; shows what is missing. */
   function formIsValid() {
     if (!arrivalTime || (issueReported && !issueDetails.trim())) {
@@ -461,7 +559,9 @@ export default function CsPostService() {
   /** Saves the form. Saving never finalizes (spec bms/0039); it answers the record as now stored. */
   async function saveRecord(booking: CustomerServiceBooking) {
     const payload = {
-      additionalMaterials,
+      additionalMaterials: Object.entries(addOnQuantities).flatMap(([name, quantity]) =>
+        Array.from({ length: quantity }, () => name),
+      ),
       arrivalTime,
       issueReported,
       issueDetails: issueReported ? issueDetails.trim() : null,
@@ -559,13 +659,7 @@ export default function CsPostService() {
 
   function calculateUpdatedAmount() {
     if (!selectedBooking) return 0;
-
-    const additionalMaterialsTotal = additionalMaterials.reduce(
-      (total, name) => total + (PROTECTIVE_MATERIALS.find((material) => material.name === name)?.price || 0),
-      0,
-    );
-
-    return numericAmount(selectedBooking.amount) + additionalMaterialsTotal;
+    return (Math.round(numericAmount(selectedBooking.amount) * 100) + addOnTotalCents()) / 100;
   }
 
   if (loading) {
@@ -746,32 +840,68 @@ export default function CsPostService() {
                   <h3 className="text-xs font-medium uppercase tracking-wider text-[#1a1f6e]">Add-ons</h3>
                 </div>
                 <p className="mt-2 text-sm text-slate-600">Select additional protective materials requested during the trip.</p>
-                <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {PROTECTIVE_MATERIALS.map((material) => {
-                    const selected = additionalMaterials.includes(material.name);
+                    const quantity = addOnQuantities[material.name] ?? 0;
+                    const selected = quantity > 0;
+                    const unitPriceCents = Math.round(addOnUnitPrice(material.name) * 100);
+                    const displayedQuantity = quantity || 1;
                     return (
-                      <label
+                      <div
                         key={material.name}
                         className={selected
-                          ? 'flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-[#1a1f6e] bg-[#eef0fa] px-3 py-2.5'
-                          : 'flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 py-2.5'}
+                          ? 'flex min-w-0 items-center gap-2 rounded-lg border border-[#1a1f6e] bg-[#eef0fa] px-3 py-2.5'
+                          : 'flex min-w-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2.5'}
                       >
-                        <input
-                          type="checkbox"
-                          checked={selected}
-                          onChange={() =>
-                            setAdditionalMaterials((current) =>
-                              selected ? current.filter((name) => name !== material.name) : [...current, material.name],
-                            )
-                          }
-                          className="h-[18px] w-[18px] shrink-0 accent-[#1a1f6e]"
-                        />
-                        <span className="min-w-0 flex-1 text-sm text-slate-900">{material.name}</span>
-                        <span className="shrink-0 text-sm font-medium text-[#1a1f6e]">{formatCompletionAmount(material.price)}</span>
-                      </label>
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            disabled={!selected && selectedAddOnUnits() >= MAX_POST_SERVICE_ADD_ON_UNITS}
+                            onChange={() => toggleAddOn(material.name)}
+                            className="h-[18px] w-[18px] shrink-0 accent-[#1a1f6e]"
+                          />
+                          <span className="min-w-0 flex-1 text-sm text-slate-900">{material.name}</span>
+                        </label>
+                        {selected ? (
+                          <div className="inline-flex h-8 shrink-0 items-center rounded-md border border-slate-300 bg-white">
+                            <button
+                              type="button"
+                              aria-label={`Decrease ${material.name} quantity`}
+                              onClick={() => changeAddOnQuantity(material.name, -1)}
+                              className="h-7 w-7 rounded-l-md text-base text-[#1a1f6e] hover:bg-slate-100"
+                            >
+                              −
+                            </button>
+                            <span aria-live="polite" className="min-w-6 text-center text-sm text-slate-900">{quantity}</span>
+                            <button
+                              type="button"
+                              aria-label={`Increase ${material.name} quantity`}
+                              disabled={selectedAddOnUnits() >= MAX_POST_SERVICE_ADD_ON_UNITS}
+                              onClick={() => changeAddOnQuantity(material.name, 1)}
+                              className="h-7 w-7 rounded-r-md text-base text-[#1a1f6e] hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              +
+                            </button>
+                          </div>
+                        ) : null}
+                        <div className="shrink-0 text-right">
+                          <span className="block text-sm font-medium text-[#1a1f6e]">
+                            {formatCompletionAmount(unitPriceCents * displayedQuantity / 100)}
+                          </span>
+                          {selected && quantity > 1 ? (
+                            <span className="block text-[10px] text-slate-500">{formatCompletionAmount(unitPriceCents / 100)} each</span>
+                          ) : null}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
+                <div className="mt-3 flex items-center justify-between text-sm font-semibold text-[#1a1f6e]">
+                  <span>Selected add-ons total</span>
+                  <span>{formatCompletionAmount(addOnTotalCents() / 100)}</span>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">Up to 50 total units.</p>
               </section>
 
               <section className="rounded-xl border border-slate-200/70 bg-white p-4">
