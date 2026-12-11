@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AlertTriangle, Gauge, RefreshCw, RotateCw } from 'lucide-react';
+import { Gauge, RefreshCw, RotateCw } from 'lucide-react';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { api } from '../../lib/api';
 import { toast } from '../../lib/toast';
+import { useApp } from '../../contexts/AppContext';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select';
 import TablePagination from '../../components/ui/TablePagination';
 
@@ -99,6 +100,8 @@ function formatDistance(value: number | string | null) {
 }
 
 export default function VmmsUtilization() {
+  const { user } = useApp();
+  const canManage = user?.role === 'Operations';
   const location = useLocation();
   const [items, setItems] = useState<FlowEOutboxItem[]>([]);
   const [vehicles, setVehicles] = useState<FleetVehicle[]>([]);
@@ -154,6 +157,7 @@ export default function VmmsUtilization() {
 
   const generate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!canManage) return;
     setFormError('');
     if (!vehicles.some((vehicle) => vehicle.id === selectedVehicleId)) {
       setFormError('Choose a vehicle by name or plate number.');
@@ -187,7 +191,7 @@ export default function VmmsUtilization() {
   };
 
   const retry = async (item: FlowEOutboxItem) => {
-    if (!deliveryEnabled || item.status !== 'FAILED') return;
+    if (!canManage || !deliveryEnabled || item.status !== 'FAILED') return;
     setRetryingEventId(item.eventId);
     try {
       await api.post(`/admin/vmms-utilization/${encodeURIComponent(item.eventId)}/retry`);
@@ -224,25 +228,7 @@ export default function VmmsUtilization() {
         }
       />
 
-      <div
-        role="status"
-        className={`flex items-start gap-3 rounded-xl border p-4 text-sm ${
-          deliveryEnabled
-            ? 'border-amber-200 bg-amber-50 text-amber-900'
-            : 'border-slate-200 bg-white text-slate-700'
-        }`}
-      >
-        <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
-        <p>
-          {deliveryEnabled === null
-            ? 'Checking Flow E delivery configuration…'
-            : deliveryEnabled
-              ? 'Flow E delivery is enabled. Generating a summary may queue it for VMMS.'
-              : 'Flow E delivery is disabled. Generated summaries are retained locally and are not sent to VMMS.'}
-        </p>
-      </div>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      {canManage ? <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4">
           <h2 className="text-base font-semibold text-slate-900">Generate monthly summary</h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -287,6 +273,10 @@ export default function VmmsUtilization() {
         {!vehiclesLoading && !vehiclesError && vehicles.length === 0 && <p className="mt-3 text-sm text-slate-600">No vehicles are available to select.</p>}
         {formError && <p role="alert" className="mt-3 text-sm font-medium text-rose-700">{formError}</p>}
       </section>
+      : <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-slate-900">Admin view only</h2>
+        <p className="mt-1 text-sm text-slate-600">Operations generates utilization summaries and retries failed deliveries. You can review summary and delivery status below.</p>
+      </section>}
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
@@ -347,7 +337,7 @@ export default function VmmsUtilization() {
                     <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-700">{formatTimestamp(item.deliveredAt)}</td>
                     <td className="px-3 py-3">
                       {item.status === 'FAILED' && deliveryEnabled && (
-                        <button
+                        canManage ? <button
                           type="button"
                           onClick={() => void retry(item)}
                           disabled={retryingEventId !== null}
@@ -355,7 +345,7 @@ export default function VmmsUtilization() {
                         >
                           <RotateCw size={14} aria-hidden="true" className={retryingEventId === item.eventId ? 'animate-spin' : ''} />
                           {retryingEventId === item.eventId ? 'Retrying…' : 'Retry event'}
-                        </button>
+                        </button> : <span className="text-xs text-slate-500">Operations only</span>
                       )}
                       {item.status === 'FAILED' && !deliveryEnabled && <span className="text-xs text-slate-500">Delivery disabled</span>}
                     </td>
