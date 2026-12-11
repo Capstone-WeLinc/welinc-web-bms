@@ -14,7 +14,7 @@ export default function ApprovalPanel({ item, detail, loading, busy, onClose, on
   item: ApprovalItem; detail: Detail | null; loading: boolean; busy: boolean;
   onClose: () => void; onDecide: (decision: 'approve' | 'reject', reason?: string) => void;
 }) {
-  const [rejecting, setRejecting] = useState(false);
+  const [decisionMode, setDecisionMode] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const canDecide = canDecideStatus(item.status);
@@ -33,10 +33,15 @@ export default function ApprovalPanel({ item, detail, loading, busy, onClose, on
     <div className="min-h-0 flex-1 overflow-y-auto">
       {loading || !detail ? <p className="px-5 py-10 text-center text-sm text-slate-500">Loading details...</p> : <>
         <ApprovalDetailCards item={item} detail={detail} pending={canDecide} variant="panel" />
-        {rejecting && <section className="border-t border-slate-200 px-5 py-4">
-          <label htmlFor="reject-reason" className="text-sm font-medium text-slate-700">Reason for rejection <span className="text-red-600">*</span></label>
-          <textarea id="reject-reason" value={reason} onChange={(event) => { setReason(event.target.value); setError(''); }} maxLength={500} rows={3} autoFocus
-            className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20" placeholder="Enter a reason for the submitter" />
+        {decisionMode && <section className="border-t border-slate-200 px-5 py-4">
+          <label htmlFor="decision-note" className="text-sm font-medium text-slate-700">
+            {decisionMode === 'reject' ? <>Reason for rejection <span className="text-red-600">*</span></> : 'Approval note (optional)'}
+          </label>
+          <textarea id="decision-note" value={reason} onChange={(event) => { setReason(event.target.value); setError(''); }} maxLength={500} rows={3} autoFocus
+            className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20"
+            placeholder={decisionMode === 'reject' ? 'Enter a reason for the submitter' : 'Add a note for the leave request'} />
+          {decisionMode === 'approve' && <p className="mt-1 text-xs text-slate-500">This note will appear in the approval history.</p>}
+          <p className="mt-1 text-right text-xs text-slate-500">{reason.length}/500</p>
           {error && <p className="mt-1 text-sm text-red-700">{error}</p>}
         </section>}
       </>}
@@ -44,12 +49,20 @@ export default function ApprovalPanel({ item, detail, loading, busy, onClose, on
 
     {canDecide && !loading && <footer className="shrink-0 border-t border-slate-200 bg-white px-4 py-3">
       <div className="flex justify-end gap-2">
-        {rejecting ? <>
-          <button type="button" disabled={busy} onClick={() => { setRejecting(false); setReason(''); setError(''); }} className={secondaryButton}>Back</button>
-          <button type="button" disabled={busy} onClick={() => { if (!reason.trim()) { setError('Enter a reason before rejecting.'); return; } onDecide('reject', reason.trim()); }} className={dangerButton}>{busy ? 'Saving...' : 'Confirm rejection'}</button>
+        {decisionMode ? <>
+          <button type="button" disabled={busy} onClick={() => { setDecisionMode(null); setReason(''); setError(''); }} className={secondaryButton}>Back</button>
+          <button type="button" disabled={busy} onClick={() => {
+            if (decisionMode === 'reject' && !reason.trim()) { setError('Enter a reason before rejecting.'); return; }
+            onDecide(decisionMode, reason.trim() || undefined);
+          }} className={decisionMode === 'reject' ? dangerButton : primaryButton}>
+            {busy ? 'Saving...' : decisionMode === 'reject' ? 'Confirm rejection' : emergency ? 'Confirm emergency' : 'Confirm approval'}
+          </button>
         </> : <>
-          <button type="button" disabled={busy} onClick={() => setRejecting(true)} className={secondaryButton}>Reject</button>
-          <button type="button" disabled={busy} onClick={() => onDecide('approve')} className={primaryButton}>{busy ? 'Saving...' : approveText}</button>
+          <button type="button" disabled={busy} onClick={() => { setDecisionMode('reject'); setReason(''); setError(''); }} className={secondaryButton}>Reject</button>
+          <button type="button" disabled={busy} onClick={() => {
+            if (item.type === 'crew') { setDecisionMode('approve'); setReason(''); setError(''); }
+            else onDecide('approve');
+          }} className={primaryButton}>{busy ? 'Saving...' : approveText}</button>
         </>}
       </div>
     </footer>}
