@@ -97,6 +97,7 @@ function App() {
           }
         />
         <Route path="/admin/bookings" element={<Navigate to="/admin/booking" replace />} />
+        <Route path="/admin/booking-archive" element={<Navigate to="/admin/booking?tab=archived" replace />} />
         <Route path="/admin/activity-logs" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><ActivityLogs /></Layout></ProtectedRoute>} />
         <Route path="/admin/approvals" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><Approvals /></Layout></ProtectedRoute>} />
         <Route path="/admin/vmms-utilization" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><VmmsUtilization /></Layout></ProtectedRoute>} />
@@ -187,6 +188,7 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/cs/booking-archive" element={<Navigate to="/cs/bookings?tab=archived" replace />} />
         <Route path="/cs/my-submissions" element={<ProtectedRoute allowedRoles={['Customer Service']}><Layout><MySubmissions /></Layout></ProtectedRoute>} />
         <Route
           path="/cs/daily-sales"
