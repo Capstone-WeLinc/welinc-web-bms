@@ -4,6 +4,7 @@ import PageHeader from '../../components/pageheader/Pageheader';
 import TablePagination from '../../components/ui/TablePagination';
 import { SearchInput, StatusFilter } from '../../components/ui/ListSearchFilters';
 import CrewEditDialog from '../../components/availability/CrewEditDialog';
+import LicenseRenewalsPanel from '../../components/availability/LicenseRenewalsPanel';
 import { loadCrew } from '../../components/availability/crewData';
 import { initialsOf, type CrewMember, type CrewRole, type CrewStatus } from '../../lib/api/crewService';
 
@@ -176,6 +177,8 @@ export default function CrewManagement() {
         subtitle="Manage driver and helper dispatch details."
         subtitleClassName="mt-1 text-sm text-slate-500"
       />
+
+      <LicenseRenewalsPanel />
 
       <div role="tablist" aria-label="Team member type" className="!mt-0 inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
         <TabButton active={kind === 'drivers'} icon={<Contact size={17} aria-hidden="true" />} label="Drivers" onClick={() => chooseKind('drivers')} />

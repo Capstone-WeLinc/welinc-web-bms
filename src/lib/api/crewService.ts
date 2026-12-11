@@ -40,6 +40,15 @@ export type CrewInput = {
   emergencyContact: string;
 };
 
+export type LicenseRenewalRequest = {
+  id: string;
+  driverId: string;
+  driverName: string;
+  currentExpiry: string | null;
+  proposedExpiry: string | null;
+  requestedAt: string;
+};
+
 type RawCrew = Record<string, unknown>;
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
@@ -93,4 +102,18 @@ function payload(role: CrewRole, input: CrewInput) {
 export async function updateCrewMember(role: CrewRole, id: string, input: CrewInput): Promise<CrewMember> {
   const { data } = await api.patch<RawCrew>(`${path(role)}/${encodeURIComponent(id)}`, payload(role, input));
   return normalizeCrew(data, role);
+}
+
+export async function listLicenseRenewals(): Promise<LicenseRenewalRequest[]> {
+  const { data } = await api.get<{ items?: LicenseRenewalRequest[] }>('/bms/crew-profile/admin/license-renewals');
+  if (!Array.isArray(data?.items)) throw new Error('The server returned an invalid license renewal list.');
+  return data.items;
+}
+
+export async function approveLicenseRenewal(id: string): Promise<void> {
+  await api.post(`/bms/crew-profile/admin/license-renewals/${encodeURIComponent(id)}/approve`);
+}
+
+export async function rejectLicenseRenewal(id: string, reason: string): Promise<void> {
+  await api.post(`/bms/crew-profile/admin/license-renewals/${encodeURIComponent(id)}/reject`, { reason });
 }
