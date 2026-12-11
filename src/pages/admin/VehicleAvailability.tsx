@@ -220,11 +220,12 @@ export default function VehicleAvailability() {
   const [viewVehicle, setViewVehicle] = useState<VehicleAvailabilityRecord | null>(null);
   const [viewDriver, setViewDriver] = useState<Driver | null>(null);
   const [viewHelper, setViewHelper] = useState<Helper | null>(null);
-  const canGenerateUtilization = user?.role === 'Administrator';
+  const canOpenUtilization = user?.role === 'Administrator' || user?.role === 'Operations';
 
   const openUtilizationSummary = (vehicle: VehicleAvailabilityRecord) => {
     setViewVehicle(null);
-    navigate('/admin/vmms-utilization', { state: { vehicleId: vehicle.id } });
+    const path = user?.role === 'Operations' ? '/operations/vmms-utilization' : '/admin/vmms-utilization';
+    navigate(path, { state: { vehicleId: vehicle.id } });
   };
 
   // Only the latest request may fill the list, so a slow answer for an older page or search is dropped.
@@ -491,7 +492,7 @@ export default function VehicleAvailability() {
       <VehicleDetails
         vehicle={viewVehicle}
         onClose={() => setViewVehicle(null)}
-        canGenerateUtilization={canGenerateUtilization}
+        canOpenUtilization={canOpenUtilization}
         onUtilizationSummary={openUtilizationSummary}
       />
       <DriverDetails driver={viewDriver} truck={viewDriver ? vehicles.find(vehicle => vehicle.driver?.id === viewDriver.id) ?? null : null} onClose={() => setViewDriver(null)} />
@@ -751,12 +752,12 @@ function HelperGrid({
 function VehicleDetails({
   vehicle,
   onClose,
-  canGenerateUtilization,
+  canOpenUtilization,
   onUtilizationSummary,
 }: {
   vehicle: VehicleAvailabilityRecord | null;
   onClose: () => void;
-  canGenerateUtilization: boolean;
+  canOpenUtilization: boolean;
   onUtilizationSummary: (vehicle: VehicleAvailabilityRecord) => void;
 }) {
   const [details, setDetails] = useState<VehicleAvailabilityRecord | null>(vehicle);
@@ -903,7 +904,7 @@ function VehicleDetails({
         </>}
       </div>
       <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
-        {canGenerateUtilization && vehicle && (
+        {canOpenUtilization && vehicle && (
           <button
             type="button"
             onClick={() => onUtilizationSummary(vehicle)}

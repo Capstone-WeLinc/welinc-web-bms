@@ -101,6 +101,7 @@ function App() {
         <Route path="/admin/activity-logs" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><ActivityLogs /></Layout></ProtectedRoute>} />
         <Route path="/admin/approvals" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><Approvals /></Layout></ProtectedRoute>} />
         <Route path="/admin/vmms-utilization" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><VmmsUtilization /></Layout></ProtectedRoute>} />
+        <Route path="/operations/vmms-utilization" element={<ProtectedRoute allowedRoles={['Operations']}><Layout><VmmsUtilization /></Layout></ProtectedRoute>} />
         <Route path="/admin/services-offered" element={<ProtectedRoute allowedRoles={['Administrator']}><Layout><ServicesOffered /></Layout></ProtectedRoute>} />
 
         <Route
