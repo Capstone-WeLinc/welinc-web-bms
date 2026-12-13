@@ -7,6 +7,8 @@ import { Dialog, DialogContent } from '../ui/Dialog';
 type Props = {
   schedule: ScheduleEntry | null;
   onClose: () => void;
+  /** The badge the opening page shows in its Status column, so the two always match. */
+  statusBadge: ReactNode;
   vehicle?: string;
   vehicleModel?: string;
   driver?: string;
@@ -53,7 +55,7 @@ function formatScheduleDate(value?: string) {
   return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(date);
 }
 
-export default function ScheduleDetailsDialog({ schedule, onClose, vehicle, vehicleModel, driver, helpers, garage, showDecorativeIcons = true, warning, onReassign }: Props) {
+export default function ScheduleDetailsDialog({ schedule, onClose, statusBadge, vehicle, vehicleModel, driver, helpers, garage, showDecorativeIcons = true, warning, onReassign }: Props) {
   const clientInitials = schedule?.client.split(/\s+/).filter(Boolean).slice(0, 2).map(name => name[0]).join('').toUpperCase() || '';
   return <Dialog open={!!schedule} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent hideCloseButton aria-describedby={undefined} className="w-[calc(100%-2rem)] max-w-[560px] max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl border-0 bg-white p-0 gap-0 shadow-xl">
@@ -77,7 +79,7 @@ export default function ScheduleDetailsDialog({ schedule, onClose, vehicle, vehi
               {showDecorativeIcons && <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#1a1f6e] text-sm font-medium text-white">{clientInitials}</span>}
               <div className="min-w-0">{showDecorativeIcons && <p className="text-sm text-slate-600">Client</p>}<p className="break-words text-lg font-medium text-slate-900">{schedule.client || 'Not recorded'}</p><p className="text-sm text-slate-600">{schedule.bookingNo || 'Not recorded'}</p></div>
             </div>
-            <span className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${schedule.status === 'Unassigned' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800'}`}>{schedule.status}</span>
+            <span className="shrink-0">{statusBadge}</span>
           </section>
 
           <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">

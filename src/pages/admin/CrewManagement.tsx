@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AlertTriangle, CircleCheck, Clock3, Contact, Pencil, ShieldAlert, UserCheck, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CircleCheck, Clock3, Pencil, ShieldAlert, UserCheck, Users } from 'lucide-react';
 import PageHeader from '../../components/pageheader/Pageheader';
 import TablePagination from '../../components/ui/TablePagination';
 import { SearchInput, StatusFilter } from '../../components/ui/ListSearchFilters';
@@ -73,16 +73,15 @@ function EditButton({ name, onEdit }: { name: string; onEdit: () => void }) {
   );
 }
 
-function TabButton({ active, icon, label, onClick }: { active: boolean; icon: ReactNode; label: string; onClick: () => void }) {
+function TabButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
   return (
     <button
       type="button"
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`flex h-10 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30 ${active ? 'bg-[#1a1f6e] text-white shadow-sm' : 'text-slate-600 hover:text-[#1a1f6e]'}`}
+      className={`flex h-10 items-center rounded-xl px-4 py-2 text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30 ${active ? 'bg-[#1a1f6e] text-white shadow-sm' : 'text-slate-600 hover:text-[#1a1f6e]'}`}
     >
-      {icon}
       {label}
     </button>
   );
@@ -181,8 +180,8 @@ export default function CrewManagement() {
       <LicenseRenewalsPanel />
 
       <div role="tablist" aria-label="Team member type" className="!mt-0 inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
-        <TabButton active={kind === 'drivers'} icon={<Contact size={17} aria-hidden="true" />} label="Drivers" onClick={() => chooseKind('drivers')} />
-        <TabButton active={kind === 'helpers'} icon={<Users size={17} aria-hidden="true" />} label="Helpers" onClick={() => chooseKind('helpers')} />
+        <TabButton active={kind === 'drivers'} label="Drivers" onClick={() => chooseKind('drivers')} />
+        <TabButton active={kind === 'helpers'} label="Helpers" onClick={() => chooseKind('helpers')} />
       </div>
 
       <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">

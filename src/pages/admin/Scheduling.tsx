@@ -976,6 +976,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       <ScheduleDetailsDialog
         schedule={viewTarget}
         onClose={() => setViewTarget(null)}
+        statusBadge={viewTarget && <ScheduleStatusBadge status={viewTarget.status} date={viewTarget.date} time={viewTarget.pickupTime || viewTarget.time} flagged={viewTarget.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[viewTarget.id]} />}
         showDecorativeIcons={false}
         vehicle={vehicles.find(v => v.id === viewTarget?.vehicleId)?.plate}
         vehicleModel={(() => { const vehicle = vehicles.find(v => v.id === viewTarget?.vehicleId); return vehicle ? [vehicle.brand, vehicle.model].filter(Boolean).join(' ') : undefined; })()}

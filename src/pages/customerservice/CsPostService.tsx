@@ -251,12 +251,6 @@ export function getCustomerServiceStatus(booking: CustomerServiceBooking) {
   return booking.postServiceStatus || 'Pending Review';
 }
 
-function statusBadgeClass(booking: CustomerServiceBooking) {
-  if (booking.postServiceStatus === 'Returned') return 'border-amber-300 bg-amber-50 text-amber-800';
-  if (booking.issueReported) return 'border-red-300 bg-red-50 text-red-700';
-  return booking.finalized ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-amber-300 bg-amber-50 text-amber-800';
-}
-
 function handoffReason(reason: string | null) {
   if (!reason) return 'No block reason';
   const explanations: Record<string, string> = {
@@ -300,7 +294,7 @@ export function PostServiceDetails({
       <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
         <SectionHeading>Payment</SectionHeading>
         <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
-          <div><p className="text-sm text-slate-600">Payment</p><span className={`mt-1 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${booking.paymentStatus?.toLowerCase() === 'paid' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>{booking.paymentStatus || 'Not recorded'}</span>{booking.paymentMethod && <p className="mt-1 text-sm text-slate-500">{booking.paymentMethod}</p>}</div>
+          <div><p className="text-sm text-slate-600">Payment</p><div className="mt-1">{booking.paymentStatus ? <StatusBadge status={booking.paymentStatus} size="xs" variant="outline" /> : <span className="text-sm text-slate-500">Not recorded</span>}</div>{booking.paymentMethod && <p className="mt-1 text-sm text-slate-500">{booking.paymentMethod}</p>}</div>
           <Detail label="Amount paid" value={booking.amountPaid !== null && booking.amountPaid !== undefined ? formatAmount(booking.amountPaid) : 'Not recorded'} />
           <Detail label="Total service amount" value={formatAmount(booking.amountDue ?? booking.amount)} />
           <Detail label="Downpayment" value={numericAmount(booking.downpayment) > 0 ? formatAmount(booking.downpayment) : 'None recorded'} />
@@ -329,7 +323,7 @@ export function PostServiceDetails({
         <SectionHeading>Completion</SectionHeading>
         <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
           <Detail label="Arrival time" value={arrival !== '-' ? arrival : 'Not recorded'} muted={arrival === '-'} />
-          <div><p className="text-sm text-slate-600">Status</p><span className={`mt-1 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${statusBadgeClass(booking)}`}>{status}</span></div>
+          <div><p className="text-sm text-slate-600">Status</p><div className="mt-1"><StatusBadge status={status} size="xs" variant="outline" /></div></div>
           <Detail label="Finalized" value={booking.finalized ? formatDateTime(booking.finalizedAt) : 'Not yet'} muted={!booking.finalized} />
         </div>
         <div className="mt-3 rounded-xl border-l-[3px] border-[#e8b800] bg-slate-50 p-3"><p className="text-sm text-slate-600">Completion notes</p><p className={`mt-1 break-words text-sm leading-relaxed ${booking.completionNotes ? 'text-slate-800' : 'text-slate-400'}`}>{booking.completionNotes || 'No notes recorded.'}</p></div>
@@ -739,24 +733,29 @@ export default function CsPostService() {
                       <StatusBadge status={statusLabel} size="xs" variant="outline" />
                     </td>
                     <td className="px-3 py-2">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Booking actions">
-                            <MoreVertical size={18} />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-fit min-w-0 whitespace-nowrap">
-                          <DropdownMenuItem onClick={() => setViewBooking(booking)} className="cursor-pointer">
-                            <Eye size={16} className="mr-2" /> View
-                          </DropdownMenuItem>
-                          {/* A finalized record can no longer be changed (spec bms/0039) */}
-                          {!booking.finalized && (
+                      {/* A finalized record can only be viewed, so it needs no menu */}
+                      {booking.finalized ? (
+                        <button type="button" onClick={() => setViewBooking(booking)} aria-label={`View ${booking.bookingNo || 'record'}`} title="View"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
+                          <Eye size={16} aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100" aria-label="Booking actions">
+                              <MoreVertical size={18} />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-fit min-w-0 whitespace-nowrap">
+                            <DropdownMenuItem onClick={() => setViewBooking(booking)} className="cursor-pointer">
+                              <Eye size={16} className="mr-2" /> View
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => openCompletion(booking)} className="cursor-pointer">
                               <Edit3 size={16} className="mr-2" /> Review and finalize
                             </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </td>
                   </tr>
                 );

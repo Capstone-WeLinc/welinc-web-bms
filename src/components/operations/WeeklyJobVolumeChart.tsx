@@ -22,7 +22,7 @@ export default function WeeklyJobVolumeChart({ points, loading }: { points: Week
               <XAxis dataKey="day" interval={0} tickFormatter={(day: string) => day.toUpperCase()} tickLine stroke="#8980b8" axisLine={{ stroke: '#8980b8', strokeWidth: 1.5 }} tick={{ fill: '#0b0f4a', fontSize: 11, fontWeight: 600, letterSpacing: 1 }} />
               <YAxis domain={[0, axis.max]} ticks={axis.ticks} allowDecimals={false} tickLine stroke="#8980b8" axisLine={{ stroke: '#8980b8', strokeWidth: 1.5 }} tick={{ fill: '#0b0f4a', fontSize: 11, fontWeight: 600 }} width={42} />
               <Tooltip formatter={value => [`${Number(value)} ${Number(value) === 1 ? 'job' : 'jobs'}`, 'Jobs']} />
-              <Line type="linear" dataKey="jobs" stroke="#06bfd8" strokeWidth={2.5} dot={false} activeDot={{ r: 4, fill: '#06bfd8' }} isAnimationActive={false} />
+              <Line type="linear" dataKey="jobs" stroke="#1a1f6e" strokeWidth={2.5} dot={false} activeDot={{ r: 4, fill: '#1a1f6e' }} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>

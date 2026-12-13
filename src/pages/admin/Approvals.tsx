@@ -22,9 +22,9 @@ type ApprovalCounts = {
 type PageResult = { items: ApprovalItem[]; total: number; page: number; limit: number };
 type FilterType = 'all' | ItemType;
 type View = 'waiting' | 'history';
-type Decision = '' | 'approved' | 'rejected' | 'withdrawn';
+type Decision = '' | 'approved' | 'rejected' | 'withdrawn' | 'refunded';
 const DECISION_OPTIONS: { value: Decision; label: string }[] = [
-  { value: '', label: 'All' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: 'withdrawn', label: 'Withdrawn' },
+  { value: '', label: 'All' }, { value: 'approved', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }, { value: 'withdrawn', label: 'Withdrawn' }, { value: 'refunded', label: 'Refunded' },
 ];
 const APPROVAL_FILTER_OPTIONS: { value: FilterType; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -155,10 +155,10 @@ export default function Approvals() {
   };
   const totalPages = Math.max(1, Math.ceil(total / limit));
   // Same tab style as Activity Logs and Team Management.
-  const tab = (value: View, label: string, Icon: typeof Clock3) => (
+  const tab = (value: View, label: string) => (
     <button type="button" role="tab" aria-selected={view === value} onClick={() => chooseView(value)}
-      className={`flex h-10 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30 ${view === value ? 'bg-[#1a1f6e] text-white shadow-sm' : 'text-slate-600 hover:text-[#1a1f6e]'}`}>
-      <Icon size={17} aria-hidden="true" />{label}
+      className={`flex h-10 items-center rounded-xl px-4 py-2 text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30 ${view === value ? 'bg-[#1a1f6e] text-white shadow-sm' : 'text-slate-600 hover:text-[#1a1f6e]'}`}>
+      {label}
     </button>
   );
   const headings = view === 'history'
@@ -210,8 +210,8 @@ export default function Approvals() {
       action={<DateRangeFilter from={dateFrom} to={dateTo} onFromChange={value => { setDateFrom(value); setPage(1); }} onToChange={value => { setDateTo(value); setPage(1); }} onClear={() => { setDateFrom(''); setDateTo(''); setPage(1); }} />} />
     {/* PageHeader leaves 32px under its line; pull the tabs up so every gap on the page is 20px. */}
     <div role="tablist" aria-label="Approvals" className="!-mt-3 inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
-      {tab('waiting', 'Needs action', Clock3)}
-      {tab('history', 'History', History)}
+      {tab('waiting', 'Needs action')}
+      {tab('history', 'History')}
     </div>
     <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-3 2xl:gap-4">{cards.map(({ key, ...card }) => <SummaryCard key={key} {...card} onClick={() => showCard(key)} />)}</div>
 

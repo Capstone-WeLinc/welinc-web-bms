@@ -569,6 +569,7 @@ export default function OperationsScheduling() {
       <ScheduleDetailsDialog
         schedule={viewTarget}
         onClose={() => setViewTarget(null)}
+        statusBadge={viewTarget && <StatusBadge status={viewTarget.status} />}
         vehicle={(() => { const vehicle = vehicles.find(v => v.id === viewTarget?.vehicleId); return vehicle?.plate || vehicle?.plateNumber; })()}
         vehicleModel={(() => { const vehicle = vehicles.find(v => v.id === viewTarget?.vehicleId); return vehicle ? [vehicle.brand, vehicle.model].filter(Boolean).join(' ') : undefined; })()}
         garage={vehicles.find(v => v.id === viewTarget?.vehicleId)?.garage}
