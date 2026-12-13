@@ -6,6 +6,8 @@ import { apiProblem } from '../../lib/api-shapes';
 import type { DuplicateBooking } from '../../lib/duplicates';
 import { Dialog, DialogContent } from '../ui/Dialog';
 import ModalHeader from '../ui/ModalHeader';
+import StatusBadge from './StatusBadge';
+import { normalizeBookingStatus } from '../../lib/booking';
 
 type Props = {
   bookingId: string;
@@ -49,7 +51,7 @@ export default function DuplicateFlag({ bookingId, others, onDismissed, onReques
             {others.map((other) => (
               <div key={other.id} className="space-y-3">
                 <Card title={others.length === 1 ? 'Booking summary' : other.bookingNo}
-                  badge={<span className="whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-3 py-0.5 text-xs font-semibold uppercase text-amber-900">{other.status}</span>}>
+                  badge={<StatusBadge status={normalizeBookingStatus(other.status)} size="xs" variant="outline" />}>
                   <p className="text-slate-500">Same client, date and pickup address</p>
                   <dl className="mt-3 grid grid-cols-2 gap-x-5 gap-y-3">
                     <div><dt className="text-slate-500">Client</dt><dd className="break-words font-semibold">{other.client}</dd></div>

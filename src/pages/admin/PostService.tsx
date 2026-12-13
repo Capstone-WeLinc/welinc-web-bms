@@ -5,7 +5,7 @@ import ModalHeader from '../../components/ui/ModalHeader';
 import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect } from 'react';
-import { Search, Eye, MoreVertical, CheckCircle2, User as UserIcon, TriangleAlert, FileText, FileSpreadsheet, ClipboardList, Clock3 } from 'lucide-react';
+import { Search, Eye, CheckCircle2, User as UserIcon, TriangleAlert, FileText, FileSpreadsheet, ClipboardList, Clock3 } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import { api } from '../../lib/api';
 import { jsPDF } from 'jspdf';
@@ -14,12 +14,6 @@ import { exportPostServiceExcel, toPostServiceExcelDate } from '../../lib/docume
 import StatusBadge from '../../components/shared/StatusBadge';
 import KPICard from '../../components/shared/KpiCard';
 import { Dialog, DialogContent } from '../../components/ui/Dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../components/ui/Dropdown';
 import { usePostServicePage, type PostServiceTab } from '../../lib/post-service-page';
 import { getCustomerServiceStatus, PostServiceDetails, type CustomerServiceBooking } from '../customerservice/CsPostService';
 
@@ -236,18 +230,10 @@ export default function PostService() {
                     <StatusBadge status={getCustomerServiceStatus(b)} size="xs" variant="outline" />
                   </td>
                   <td className="px-3 py-2">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="Booking actions">
-                          <MoreVertical size={18} />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-fit min-w-0 whitespace-nowrap">
-                        <DropdownMenuItem onClick={() => setViewBooking(b)} className="cursor-pointer">
-                          <Eye size={16} className="mr-2" /> View
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <button type="button" onClick={() => setViewBooking(b)} aria-label={`View ${b.bookingNo || 'record'}`} title="View"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
+                      <Eye size={16} aria-hidden="true" />
+                    </button>
                   </td>
                 </tr>
               ))}

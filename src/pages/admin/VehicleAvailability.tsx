@@ -1,11 +1,12 @@
 import { RepairPanel } from '../../components/shared/Repairs';
+import * as Tabs from '@radix-ui/react-tabs';
 import type { ApiCrew } from '../../lib/api-shapes';
 import { StatusFilter } from '../../components/ui/ListSearchFilters';
 import PageHeader from '../../components/pageheader/Pageheader';
 import CardPagination from '../../components/ui/CardPagination';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Contact, Eye, Gauge, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX, Users } from 'lucide-react';
+import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Eye, Gauge, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX } from 'lucide-react';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { api } from '../../lib/api';
@@ -392,9 +393,9 @@ export default function VehicleAvailability() {
       {/* Tabs and search, laid out like Services Offered */}
       <section className="space-y-6">
         <div className="inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
-          <TabButton active={activeTab === 'vehicles'} icon={<Truck size={17} />} label="Vehicles" onClick={() => handleTabChange('vehicles')} />
-          <TabButton active={activeTab === 'drivers'} icon={<Contact size={17} />} label="Drivers" onClick={() => handleTabChange('drivers')} />
-          <TabButton active={activeTab === 'helpers'} icon={<Users size={17} />} label="Helpers" onClick={() => handleTabChange('helpers')} />
+          <TabButton active={activeTab === 'vehicles'} label="Vehicles" onClick={() => handleTabChange('vehicles')} />
+          <TabButton active={activeTab === 'drivers'} label="Drivers" onClick={() => handleTabChange('drivers')} />
+          <TabButton active={activeTab === 'helpers'} label="Helpers" onClick={() => handleTabChange('helpers')} />
         </div>
         <div className="flex flex-col items-start justify-between gap-3 lg:flex-row lg:items-center">
           <label className="relative block w-full lg:max-w-md">
@@ -503,12 +504,10 @@ export default function VehicleAvailability() {
 
 function TabButton({
   active,
-  icon,
   label,
   onClick,
 }: {
   active: boolean;
-  icon: ReactNode;
   label: string;
   onClick: () => void;
 }) {
@@ -516,9 +515,8 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`flex h-10 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${active ? 'bg-[#1a1f6e] text-white shadow-sm' : 'text-slate-600'}`}
+      className={`flex h-10 items-center rounded-xl px-4 py-2 text-sm font-semibold transition-all ${active ? 'bg-[#1a1f6e] text-white shadow-sm' : 'text-slate-600'}`}
     >
-      {icon}
       {label}
     </button>
   );
@@ -647,16 +645,6 @@ function VehicleGridSkeleton() {
   </div>;
 }
 
-function VehicleAvailabilityStatusBadge({ status }: { status: DisplayVehicleStatus }) {
-  const colors: Record<DisplayVehicleStatus, string> = {
-    Available: 'border-emerald-400 bg-emerald-50 text-emerald-600',
-    Assigned: 'border-sky-400 bg-sky-50 text-sky-600',
-    'Under Maintenance': 'border-amber-400 bg-amber-50 text-amber-600',
-    'Under Repair': 'border-rose-400 bg-rose-50 text-rose-600',
-  };
-  return <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide ${colors[status]}`}>{status}</span>;
-}
-
 /** License expiry date, flagged when it has expired or expires within 30 days. */
 function LicenseExpiry({ value }: { value?: string | null }) {
   const status = getLicenseExpiryStatus(value);
@@ -749,6 +737,8 @@ function HelperGrid({
   );
 }
 
+const VEHICLE_TABS = [['crew', 'Vehicle & Crew'], ['repair', 'Status & Repair'], ['schedule', 'Upcoming Schedule']] as const;
+
 function VehicleDetails({
   vehicle,
   onClose,
@@ -793,7 +783,7 @@ function VehicleDetails({
   const upcoming = !outOfService ? details?.upcomingSchedule ?? [] : [];
 
   return <Dialog open={!!vehicle} onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent hideCloseButton aria-describedby={undefined} className="!flex !flex-col w-[calc(100%-2rem)] max-w-[920px] max-h-[calc(100dvh-2rem)] min-h-0 overflow-hidden rounded-2xl border-0 bg-white p-0 gap-0 shadow-xl">
+    <DialogContent hideCloseButton aria-describedby={undefined} className="!flex !flex-col w-[calc(100%-2rem)] max-w-[760px] max-h-[calc(100dvh-2rem)] min-h-0 overflow-hidden rounded-2xl border-0 bg-white p-0 gap-0 shadow-xl">
       <ModalHeader title="Vehicle details" subtitle={details?.plate || vehicle?.plate || undefined} closeLabel="Close vehicle details" />
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#f1f4fa] p-4">
@@ -810,7 +800,7 @@ function VehicleDetails({
                   <p className="break-words text-sm text-slate-600">{[modelAndYear, details.alias].filter(Boolean).join(' · ') || 'Model not recorded'}</p>
                 </div>
               </div>
-              <VehicleAvailabilityStatusBadge status={status} />
+              <StatusPill status={status} />
             </div>
             <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
               <VehicleStat label="Type" value={details.truckTypeId || details.type} />
@@ -824,9 +814,12 @@ function VehicleDetails({
             </p>
           </section>
 
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <div className="min-w-0 space-y-3">
-              <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+          {/* Keyed by vehicle, so each one opens on the first tab. All panels stay mounted (hidden
+              when inactive), so switching tabs never refetches. */}
+          <DetailTabs key={details.id} label="Vehicle detail sections" tabs={VEHICLE_TABS}>
+
+            <Tabs.Content value="crew" forceMount className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 data-[state=inactive]:hidden">
+              <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <VehicleModalSectionTitle>Vehicle information</VehicleModalSectionTitle>
                 <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
                   <VehicleModalField label="Brand & model" value={modelName} />
@@ -836,16 +829,16 @@ function VehicleDetails({
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+              <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <VehicleModalSectionTitle>Assigned crew</VehicleModalSectionTitle>
                 {crew.length > 0 ? <ul className="mt-3 space-y-2.5">
                   {crew.map(({ member, role }) => <li key={`${role}-${member.id}`}><VehicleCrewRole member={member} role={role} /></li>)}
                 </ul> : <p className="mt-3 flex items-center gap-2 text-sm text-slate-500"><UserRoundX className="h-4 w-4" aria-hidden="true" />No crew assigned</p>}
               </section>
-            </div>
+            </Tabs.Content>
 
-            <div className="min-w-0 space-y-3">
-              {status === 'Assigned' ? <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+            <Tabs.Content value="repair" forceMount className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 data-[state=inactive]:hidden">
+              {status === 'Assigned' ? <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <VehicleModalSectionTitle>Current assignment</VehicleModalSectionTitle>
                 {details.currentAssignment ? <>
                   <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
@@ -856,7 +849,7 @@ function VehicleDetails({
                   </div>
                   <div className="mt-4 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-800"><MapPinned className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span>{details.currentAssignment.route || 'Route not recorded'}</span></div>
                 </> : <p className="mt-3 text-sm text-slate-500">Assignment details are not available.</p>}
-              </section> : outOfService ? <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+              </section> : outOfService ? <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <VehicleModalSectionTitle>Status details</VehicleModalSectionTitle>
                 <div className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${status === 'Under Maintenance' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-rose-300 bg-rose-50 text-rose-800'}`}>
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -868,7 +861,7 @@ function VehicleDetails({
                   <VehicleModalField label="Expected back" value={details.statusDetails?.expectedBack} />
                   <VehicleModalField label="Remarks" value={details.statusDetails?.remarks} />
                 </div>
-              </section> : <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+              </section> : <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <VehicleModalSectionTitle>Current assignment</VehicleModalSectionTitle>
                 <div className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -877,11 +870,13 @@ function VehicleDetails({
               </section>}
 
               {/* Spec bms/0057: the repair VRMS is running on this truck */}
-              <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+              <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <VehicleModalSectionTitle>Repair</VehicleModalSectionTitle>
                 <div className="mt-3"><RepairPanel vehicleId={details.id} /></div>
               </section>
+            </Tabs.Content>
 
+            <Tabs.Content value="schedule" forceMount className="data-[state=inactive]:hidden">
               <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <div className="flex items-center justify-between gap-2">
                   <VehicleModalSectionTitle>Upcoming schedule</VehicleModalSectionTitle>
@@ -893,14 +888,14 @@ function VehicleDetails({
                     <p className="min-w-0 flex-1 truncate font-mono text-sm font-medium text-slate-900">{entry.bookingNumber}</p>
                     {entry.locationCode && <span className="shrink-0 rounded-full border border-slate-300 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">{entry.locationCode}</span>}
                   </li>)}
-                </ul> : <div className="py-5 text-center">
+                </ul> : <div className="mt-3 text-center">
                   <CalendarDays className="mx-auto mb-2 h-6 w-6 text-slate-300" aria-hidden="true" />
                   <p className="text-sm font-medium text-slate-800">No upcoming bookings</p>
                   <p className="mt-1 text-xs text-slate-500">{outOfService ? 'Bookings can’t be scheduled on this vehicle for now.' : 'No upcoming bookings are scheduled for this vehicle.'}</p>
                 </div>}
               </section>
-            </div>
-          </div>
+            </Tabs.Content>
+          </DetailTabs>
         </>}
       </div>
       <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
@@ -949,11 +944,28 @@ function formatAssignmentSchedule(assignment: NonNullable<VehicleAvailabilityRec
 }
 
 /**
- * Shared layout for the Driver and Helper details modals (redesigned in spec bms/0018), matching the
- * Vehicle details modal: a summary card with three quick-glance tiles, the leave notice when there is
- * one, then the detail sections in two columns on wider screens.
+ * Sub-tabs of the vehicle, driver and helper details modals. The first tab opens by default; give it
+ * a `key` per record so each one starts there.
  */
-function CrewDetailsDialog({ open, onClose, title, name, initials, subtitle, status, leaveUntil, stats, children }: {
+function DetailTabs({ label, tabs, children }: { label: string; tabs: ReadonlyArray<readonly [string, string]>; children: ReactNode }) {
+  return <Tabs.Root defaultValue={tabs[0][0]} className="space-y-3">
+    <Tabs.List aria-label={label} className="grid auto-cols-fr grid-flow-col border-b border-slate-200">
+      {tabs.map(([value, text]) => <Tabs.Trigger key={value} value={value} className="-mb-px border-b-[3px] border-transparent px-2 py-2.5 text-sm font-semibold text-slate-500 hover:text-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1a1f6e]/30 data-[state=active]:border-[#e8b800] data-[state=active]:text-[#1a1f6e]">{text}</Tabs.Trigger>)}
+    </Tabs.List>
+    {children}
+  </Tabs.Root>;
+}
+
+const CREW_TAB_PAIR = 'grid grid-cols-1 items-start gap-3 sm:grid-cols-2';
+const HELPER_TABS = [['contact', 'Contact'], ['availability', 'Availability'], ['truck', 'Assigned Truck']] as const;
+const DRIVER_TABS = [HELPER_TABS[0], HELPER_TABS[1], ['license', 'License'], HELPER_TABS[2]] as const;
+
+/**
+ * Shared layout for the Driver and Helper details modals (redesigned in spec bms/0018), matching the
+ * Vehicle details modal: a summary card, the leave notice when there is
+ * one, then the detail sections in sub-tabs (spec bms/0017, item 16).
+ */
+function CrewDetailsDialog({ open, onClose, title, name, initials, subtitle, status, leaveUntil, children }: {
   open: boolean;
   onClose: () => void;
   title: string;
@@ -962,7 +974,6 @@ function CrewDetailsDialog({ open, onClose, title, name, initials, subtitle, sta
   subtitle: string;
   status: CrewStatus;
   leaveUntil?: string;
-  stats: { label: string; value: string | number | null | undefined; tone?: 'good' | 'warn' | 'bad' }[];
   children: ReactNode;
 }) {
   return (
@@ -980,16 +991,11 @@ function CrewDetailsDialog({ open, onClose, title, name, initials, subtitle, sta
                   <p className="break-words text-sm text-slate-600">{subtitle}</p>
                 </div>
               </div>
-              <CrewStatusBadge status={status} detail />
-            </div>
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {stats.map(stat => <CrewStat key={stat.label} {...stat} />)}
+              <StatusPill status={status} />
             </div>
           </section>
           {leaveUntil && <p className="flex items-start gap-2 rounded-xl border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-purple-800"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span>On leave until <span className="font-semibold">{formatDriverModalDate(leaveUntil)}</span>. They can’t be assigned to trips until then.</span></p>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {children}
-          </div>
+          {children}
         </div>
 
         <div className="flex shrink-0 justify-end border-t border-slate-200 bg-white px-4 py-3">
@@ -1007,18 +1013,8 @@ function crewInitials(member: { fullName?: string } | null) {
 
 const phone = (value?: string | null) => (value ? formatContactForDisplay(value) : '');
 
-/** A quick-glance tile; `tone` colours the value (used for the license status). */
-function CrewStat({ label, value, tone }: { label: string; value: string | number | null | undefined; tone?: 'good' | 'warn' | 'bad' }) {
-  const empty = value == null || value === '' || value === '-';
-  const toneClass = tone === 'good' ? 'text-emerald-700' : tone === 'warn' ? 'text-amber-700' : tone === 'bad' ? 'text-red-700' : 'text-[#0b0f4a]';
-  return <div className="min-w-0 rounded-xl bg-[#f1f4fa] px-3 py-2.5">
-    <p className="text-xs font-medium text-slate-500">{label}</p>
-    <p className={`mt-0.5 truncate text-[15px] ${empty ? 'font-normal text-slate-400' : `font-semibold ${toneClass}`}`}>{empty ? 'Not recorded' : value}</p>
-  </div>;
-}
-
-function CrewSection({ title, wide = false, children }: { title: string; wide?: boolean; children: ReactNode }) {
-  return <section className={`min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm ${wide ? 'sm:col-span-2' : ''}`}>
+function CrewSection({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
     <VehicleModalSectionTitle>{title}</VehicleModalSectionTitle>
     <div className="mt-2">{children}</div>
   </section>;
@@ -1048,8 +1044,8 @@ function CrewAvailabilitySection({ weekdays, isSet }: { weekdays?: CrewWeeklyAva
 }
 
 /** The truck the driver or helper is on now, from the same vehicle list the cards use. */
-function CrewTruckSection({ truck, wide = false }: { truck: VehicleAvailabilityRecord | null; wide?: boolean }) {
-  return <CrewSection title="Assigned truck" wide={wide}>
+function CrewTruckSection({ truck }: { truck: VehicleAvailabilityRecord | null }) {
+  return <CrewSection title="Assigned truck">
     {truck ? <>
       <DriverContactRow label="Plate" value={truck.plate} />
       <DriverContactRow label="Model" value={fullVehicleModel(truck) !== '-' ? fullVehicleModel(truck) : ''} />
@@ -1058,10 +1054,7 @@ function CrewTruckSection({ truck, wide = false }: { truck: VehicleAvailabilityR
   </CrewSection>;
 }
 
-const LICENSE_TONE = { Valid: 'good', 'Expiring soon': 'warn', Expired: 'bad' } as const;
-
 function DriverDetails({ driver, truck, onClose }: { driver: Driver | null; truck: VehicleAvailabilityRecord | null; onClose: () => void }) {
-  const license = getLicenseExpiryStatus(driver?.licenseExpiry);
   return (
     <CrewDetailsDialog
       open={!!driver}
@@ -1069,34 +1062,36 @@ function DriverDetails({ driver, truck, onClose }: { driver: Driver | null; truc
       title="Driver details"
       name={driver?.fullName ?? ''}
       initials={crewInitials(driver)}
-      subtitle={[`Driver`, driver?.licenseType].filter(Boolean).join(' · ')}
+      subtitle="Driver"
       status={displayHelperStatus(driver?.status)}
       leaveUntil={driver?.leaveUntil}
-      stats={[
-        { label: 'Assigned truck', value: truck?.plate || 'None' },
-        { label: 'License', value: license, tone: license ? LICENSE_TONE[license] : undefined },
-        { label: 'Contact number', value: phone(driver?.contact) },
-      ]}
     >
-      {driver && <>
-        <CrewAvailabilitySection weekdays={driver.availabilityWeekdays} isSet={driver.availabilityIsSet} />
-        <CrewSection title="Contact details">
-          <DriverContactRow label="Contact number" value={phone(driver.contact)} />
-          <DriverContactRow label="Email" value={driver.email} />
-          <DriverContactRow label="Address" value={driver.address} last />
-        </CrewSection>
-        <CrewSection title="License">
-          <DriverContactRow label="License no." value={driver.licenseNo} />
-          <DriverContactRow label="License type" value={driver.licenseType} />
-          {/* Just the date; the Valid / Expiring soon / Expired status is the License tile above. */}
-          <DriverContactRow label="Expiry" value={driver.licenseExpiry ? formatDriverModalDate(driver.licenseExpiry) : ''} last />
-        </CrewSection>
-        <CrewSection title="Emergency contact">
-          <DriverContactRow label="Name" value={driver.emergencyName} />
-          <DriverContactRow label="Contact number" value={phone(driver.emergencyContact)} last />
-        </CrewSection>
-        <CrewTruckSection truck={truck} />
-      </>}
+      {driver && <DetailTabs key={driver.id} label="Driver detail sections" tabs={DRIVER_TABS}>
+        <Tabs.Content value="contact" forceMount className={`${CREW_TAB_PAIR} data-[state=inactive]:hidden`}>
+          <CrewSection title="Contact details">
+            <DriverContactRow label="Contact number" value={phone(driver.contact)} />
+            <DriverContactRow label="Email" value={driver.email} />
+            <DriverContactRow label="Address" value={driver.address} last />
+          </CrewSection>
+          <CrewSection title="Emergency contact">
+            <DriverContactRow label="Name" value={driver.emergencyName} />
+            <DriverContactRow label="Contact number" value={phone(driver.emergencyContact)} last />
+          </CrewSection>
+        </Tabs.Content>
+        <Tabs.Content value="availability" forceMount className="data-[state=inactive]:hidden">
+          <CrewAvailabilitySection weekdays={driver.availabilityWeekdays} isSet={driver.availabilityIsSet} />
+        </Tabs.Content>
+        <Tabs.Content value="license" forceMount className="data-[state=inactive]:hidden">
+          <CrewSection title="License">
+            <DriverContactRow label="License no." value={driver.licenseNo} />
+            <DriverContactRow label="License type" value={driver.licenseType} />
+            <DriverContactRow label="Expiry" value={driver.licenseExpiry ? formatDriverModalDate(driver.licenseExpiry) : ''} last />
+          </CrewSection>
+        </Tabs.Content>
+        <Tabs.Content value="truck" forceMount className="data-[state=inactive]:hidden">
+          <CrewTruckSection truck={truck} />
+        </Tabs.Content>
+      </DetailTabs>}
     </CrewDetailsDialog>
   );
 }
@@ -1140,39 +1135,25 @@ function HelperDetails({ helper, truck, onClose }: { helper: Helper | null; truc
       subtitle="Helper"
       status={displayHelperStatus(helper?.status)}
       leaveUntil={helper?.leaveUntil}
-      stats={[
-        { label: 'Assigned truck', value: truck?.plate || 'None' },
-        { label: 'Contact number', value: phone(helper?.contact) },
-        { label: 'Email', value: helper?.email },
-      ]}
     >
-      {helper && <>
-        <CrewAvailabilitySection weekdays={helper.availabilityWeekdays} isSet={helper.availabilityIsSet} />
-        <CrewSection title="Contact details">
-          <DriverContactRow label="Contact number" value={phone(helper.contact)} />
-          <DriverContactRow label="Email" value={helper.email} last />
-        </CrewSection>
-        <CrewSection title="Emergency contact">
-          <DriverContactRow label="Name" value={helper.emergencyName} />
-          <DriverContactRow label="Contact number" value={phone(helper.emergencyContact)} last />
-        </CrewSection>
-        <CrewTruckSection truck={truck} wide />
-      </>}
+      {helper && <DetailTabs key={helper.id} label="Helper detail sections" tabs={HELPER_TABS}>
+        <Tabs.Content value="contact" forceMount className={`${CREW_TAB_PAIR} data-[state=inactive]:hidden`}>
+          <CrewSection title="Contact details">
+            <DriverContactRow label="Contact number" value={phone(helper.contact)} />
+            <DriverContactRow label="Email" value={helper.email} last />
+          </CrewSection>
+          <CrewSection title="Emergency contact">
+            <DriverContactRow label="Name" value={helper.emergencyName} />
+            <DriverContactRow label="Contact number" value={phone(helper.emergencyContact)} last />
+          </CrewSection>
+        </Tabs.Content>
+        <Tabs.Content value="availability" forceMount className="data-[state=inactive]:hidden">
+          <CrewAvailabilitySection weekdays={helper.availabilityWeekdays} isSet={helper.availabilityIsSet} />
+        </Tabs.Content>
+        <Tabs.Content value="truck" forceMount className="data-[state=inactive]:hidden">
+          <CrewTruckSection truck={truck} />
+        </Tabs.Content>
+      </DetailTabs>}
     </CrewDetailsDialog>
-  );
-}
-
-function CrewStatusBadge({ status, detail = false }: { status: CrewStatus; detail?: boolean }) {
-  const styles: Record<CrewStatus, string> = {
-    'Available': 'border-emerald-400 text-emerald-600 bg-emerald-50',
-    'Unavailable': 'border-rose-400 text-rose-600 bg-rose-50',
-    'On Duty': 'border-sky-400 text-sky-600 bg-sky-50',
-    'Off Duty': 'border-rose-400 text-rose-600 bg-rose-50',
-    'On Leave': 'border-purple-400 text-purple-600 bg-purple-50',
-  };
-  return (
-    <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 ${detail ? 'text-xs font-semibold' : 'text-[10px] font-bold'} uppercase tracking-wide ${styles[status]}`}>
-      {status}
-    </span>
   );
 }
