@@ -737,7 +737,7 @@ function HelperGrid({
   );
 }
 
-const VEHICLE_TABS = [['crew', 'Vehicle & Crew'], ['repair', 'Status & Repair'], ['schedule', 'Upcoming Schedule']] as const;
+const VEHICLE_TABS = [['crew', 'Vehicle & Crew'], ['repair', 'Maintenance & Repair Status'], ['schedule', 'Upcoming Schedule']] as const;
 
 function VehicleDetails({
   vehicle,
@@ -850,7 +850,7 @@ function VehicleDetails({
                   <div className="mt-4 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-800"><MapPinned className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span>{details.currentAssignment.route || 'Route not recorded'}</span></div>
                 </> : <p className="mt-3 text-sm text-slate-500">Assignment details are not available.</p>}
               </section> : outOfService ? <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-                <VehicleModalSectionTitle>Status details</VehicleModalSectionTitle>
+                <VehicleModalSectionTitle>Maintenance</VehicleModalSectionTitle>
                 <div className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${status === 'Under Maintenance' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-rose-300 bg-rose-50 text-rose-800'}`}>
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>This vehicle can’t be assigned until {status === 'Under Maintenance' ? 'maintenance' : 'repair'} is done.</span>
