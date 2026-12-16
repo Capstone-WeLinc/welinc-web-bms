@@ -36,6 +36,7 @@ type BookingFilter = BookingStatus | 'All';
 
 const MAINTENANCE_CLASH = 'Clashes with maintenance';
 
+const TRUCK_PROBLEM_REASON = 'The assigned truck is under repair or maintenance and no replacement truck of the same type is available.';
 const STATUS_FILTERS: BookingFilter[] = ['All', 'For Plotting', 'Assigned', 'Needs Reschedule', 'Rescheduled', 'Completed', 'Cancelled'];
 
 function getApiErrorMessage(error: unknown, fallback: string): string {
@@ -122,28 +123,16 @@ export default function Bookings() {
     { label: 'Cancelled', value: list.counts.cancelled, color: '#94a3b8', icon: XCircle },
   ];
 
-  // Spec bms/0067: truck-out bookings move directly; inspection handoffs still require Admin approval.
-  const rescheduleFlagged = !!rescheduleBooking
+  // Spec bms/0056 amendment: a new date for a booking flagged for a truck problem always goes to Admin.
+  const truckProblem = !!rescheduleBooking
     && normalizeBookingStatus(rescheduleBooking.status) === 'Needs Reschedule'
     && !rescheduleBooking.rescheduleApprovalRequired;
 
   async function handleReschedule() {
     if (!rescheduleBooking || !rescheduleDate) return;
     const booking = rescheduleBooking;
-    if (rescheduleFlagged) {
-      try {
-        await api.post(`/booking/${booking.id}/reschedule-flagged`, { date: rescheduleDate });
-        toast.success('Booking rescheduled', { description: `${booking.bookingNo ?? '-'} has a new date. The customer has been emailed.` });
-        setRescheduleBooking(null);
-        setRescheduleDate('');
-        await list.refresh();
-      } catch (error: unknown) {
-        toast.error('Unable to reschedule', { description: getApiErrorMessage(error, 'Unable to reschedule booking.') });
-      }
-      return;
-    }
     try {
-      await api.post(`/booking/${booking.id}/change-requests`, { type: 'reschedule', date: rescheduleDate });
+      await api.post(`/booking/${booking.id}/change-requests`, { type: 'reschedule', date: rescheduleDate, ...(truckProblem && { reason: TRUCK_PROBLEM_REASON }) });
       setPendingChangeIds(previous => new Set(previous).add(booking.id));
       toast.success('Reschedule request submitted', { description: `${booking.bookingNo ?? '-'} is waiting for Admin approval.` });
       setRescheduleBooking(null);
@@ -524,8 +513,8 @@ export default function Bookings() {
                 <Info size={16} className="shrink-0" aria-hidden="true" />
                 <p>{rescheduleBooking?.rescheduleApprovalRequired
                   ? 'This booking was flagged after a failed pre-trip inspection. The date change must be approved by Admin before it takes effect.'
-                  : rescheduleFlagged
-                    ? 'The truck for this booking is under repair or maintenance. The new date takes effect right away with no Admin approval, and the customer is emailed.'
+                  : truckProblem
+                    ? 'The truck for this booking is under repair or maintenance and Operations has no replacement truck. Ask the customer for a new date, then send it for Admin approval. The date does not change until Admin approves.'
                     : 'Only the booking date can be changed.'}</p>
               </div>
 
@@ -568,7 +557,7 @@ export default function Bookings() {
                 disabled={!rescheduleDate || rescheduleDate === toDateFilterValue(rescheduleBooking?.date)}
                 className="inline-flex h-10 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#141a6b] disabled:cursor-not-allowed disabled:border disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
               >
-                <CalendarDays size={16} aria-hidden="true" /> {rescheduleFlagged ? 'Reschedule now' : 'Save date'}
+                <CalendarDays size={16} aria-hidden="true" /> {truckProblem ? 'Send for approval' : 'Save date'}
               </button>
             </footer>
           </div>

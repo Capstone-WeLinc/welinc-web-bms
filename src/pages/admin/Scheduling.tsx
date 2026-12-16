@@ -36,6 +36,37 @@ type TimingResult = { status: 'available' | 'blocked' | 'unverified'; message?: 
 type ResourceTiming = { vehicles: Record<string, TimingResult>; drivers: Record<string, TimingResult>; helpers: Record<string, TimingResult> };
 
 
+/** Spec bms/0056 amendment: a booking flagged for a truck problem can have just its truck replaced. */
+function canReplaceTruck(entry: ScheduleEntry) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  return entry.bookingStatus === 'Needs Reschedule' && entry.status === 'Assigned' && Boolean(entry.vehicleId)
+    && !entry.rescheduleApprovalRequired && toDateKey(entry.date) >= today;
+}
+
+/** Spec bms/0056: booked types a truck with only a VMMS size category can carry. Dispatch applies the same rule. */
+const CATEGORY_TRUCK_TYPES: Record<string, string[]> = {
+  'medium duty': ['6w 14ft. with lifter'],
+  'light duty': ['10ft. closed van', '4w l300 fb van'],
+};
+
+const NO_TRUCK_NOTE = 'Since no truck is available for reassignment, CS needs to reschedule this booking first.';
+
+/** Trucks that can replace a flagged booking's truck: same type, available, enough helpers, not booked that day. */
+function replacementTrucks(entry: ScheduleEntry, vehicles: Vehicle[], schedules: ScheduleEntry[]) {
+  const norm = (value?: string | null) => String(value ?? '').trim().toLowerCase();
+  const chosen = [norm(entry.preferredTruck?.truckTypeId), norm(entry.preferredTruck?.name)].filter(Boolean);
+  const wanted = chosen.length ? chosen : [norm(vehicles.find(v => v.id === entry.vehicleId)?.type)];
+  const booked = new Set(schedules
+    .filter(other => other.id !== entry.id && other.status === 'Assigned' && toDateKey(other.date) === toDateKey(entry.date))
+    .map(other => other.vehicleId));
+  return vehicles.filter(v => {
+    const own = norm(v.truckTypeId || v.type);
+    return v.status === 'Available' && v.id !== entry.vehicleId && !booked.has(v.id)
+      && (v.requiredHelpers ?? 0) <= (entry.helperIds?.length ?? 0)
+      && wanted.some(type => own === type || CATEGORY_TRUCK_TYPES[own]?.includes(type));
+  });
+}
+
 function pad2(n: number) { return String(n).padStart(2, '0'); }
 
 /** 0–23 hour and minute → "7:30 AM". */
@@ -248,12 +279,25 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   }, [assignTargetDate, refreshCrew]);
 
 
+  const canSwapTruck = (entry: ScheduleEntry) => canReplaceTruck(entry) && replacementTrucks(entry, vehicles, schedules).length > 0;
+
+  /** Spec bms/0056: the one note on a locked booking, by what can be done about it. */
+  function rescheduleNote(entry: ScheduleEntry) {
+    const reason = rescheduleReason(entry);
+    if (!reason || entry.bookingStatus !== 'Needs Reschedule') return reason;
+    if (entry.rescheduleApprovalRequired) return NO_TRUCK_NOTE;
+    if (!canReplaceTruck(entry)) return [truckReasons[entry.id], reason].filter(Boolean).join(' ');
+    // Until the fleet has loaded, nothing says there is no truck.
+    if (vehicles.length && !canSwapTruck(entry)) return NO_TRUCK_NOTE;
+    return truckReasons[entry.id] ?? 'The assigned truck is unavailable.';
+  }
+
   function openAssign(entry: ScheduleEntry) {
     if (!canAssign) {
       openView(entry);
       return;
     }
-    const locked = rescheduleReason(entry);
+    const locked = canSwapTruck(entry) ? null : rescheduleNote(entry);
     if (locked) {
       toast.error(locked);
       openView(entry);
@@ -399,7 +443,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const minHelperSlots = Math.max(1, requiredHelpers);
   const helperSlots = Math.max(minHelperSlots, helperSlotCount);
   // A permit booking is filed under its truck and crew, so once assigned only time, garage and delivery type can change.
-  const crewLocked = Boolean(assignTarget?.permitRequired && assignTarget.status === 'Assigned');
+  const replaceMode = Boolean(assignTarget && canReplaceTruck(assignTarget));
+  const crewLocked = replaceMode || Boolean(assignTarget?.permitRequired && assignTarget.status === 'Assigned');
   // A subcontractor brings their own truck and driver, so Subcon only needs helpers from us.
   const isSubcon = selectedDeliveryType === 'Subcon';
   const resourcesComplete = isSubcon || Boolean(selectedGarage && selectedVehicle && selectedDriver);
@@ -416,6 +461,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
   function getAvailableVehicles() {
     if (!assignTarget) return [];
+    if (replaceMode) return replacementTrucks(assignTarget, vehicles, schedules);
     return vehicles.filter(v => v.status === 'Available');
   }
 
@@ -461,6 +507,23 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
   async function handleAssign() {
     if (!canAssign || !assignTarget) return;
+    if (replaceMode) {
+      if (!selectedVehicle || selectedVehicle === assignTarget.vehicleId) {
+        setAssignmentTouched(current => ({ ...current, vehicle: true }));
+        toast.error('Choose a different truck.');
+        return;
+      }
+      try {
+        await api.put(`/scheduling/${assignTarget.id}/replace-vehicle`, { vehicleId: selectedVehicle });
+        await loadSchedules();
+        toast.success('The truck was replaced. The booking keeps its date.');
+        setAssignTarget(null);
+      } catch (error) {
+        const responseMessage = apiProblem(error).message;
+        alert(Array.isArray(responseMessage) ? responseMessage.join('\n') : responseMessage || 'Failed to replace the truck. Please try again.');
+      }
+      return;
+    }
     const requiredHelperValues = selectedHelpers.slice(0, minHelperSlots);
     const nextTouched: Record<string, boolean> = {
       time: true, deliveryType: true, garage: !isSubcon, vehicle: !isSubcon, driver: !isSubcon,
@@ -654,7 +717,6 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                       </td>
                       <td className="px-3 py-2 align-middle">
                         <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} flagged={s.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[s.id]} />
-                        {truckReasons[s.id] && <span className="mt-1 block max-w-[220px] text-xs text-rose-700">{truckReasons[s.id]}</span>}
                         <RepairFlag trip={repairs[s.id]} />
                         <DuplicateFlag bookingId={s.id} others={duplicates[s.id]} />
                         {conflicts.length > 0 && (
@@ -682,11 +744,13 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                                 // "Needs reschedule": Assign/Edit stays visible but disabled, with the reason in a note below.
                                 <div className="w-64">
                                   <DropdownMenuItem onSelect={() => openView(s)} className="gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-slate-700"><Eye className="h-4 w-4" /> View</DropdownMenuItem>
-                                  <DropdownMenuItem disabled className="gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-slate-700">{s.status === 'Unassigned' ? <><ClipboardList className="h-4 w-4" /> Assign</> : <><Pencil className="h-4 w-4" /> Edit</>}</DropdownMenuItem>
+                                  {canSwapTruck(s) && canAssign
+                                    ? <DropdownMenuItem onSelect={() => openAssign(s)} className="gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-slate-700"><TruckIcon className="h-4 w-4" /> Replace truck</DropdownMenuItem>
+                                    : <DropdownMenuItem disabled className="gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-slate-700">{s.status === 'Unassigned' ? <><ClipboardList className="h-4 w-4" /> Assign</> : <><Pencil className="h-4 w-4" /> Edit</>}</DropdownMenuItem>}
                                   <div className="mx-1 my-1 h-px bg-slate-100" aria-hidden="true" />
                                   <p role="note" className="m-1 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs leading-snug text-amber-800">
                                     <Info className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                    <span>{truckReasons[s.id] && `${truckReasons[s.id]} `}{rescheduleReason(s)}</span>
+                                    <span>{rescheduleNote(s)}</span>
                                   </p>
                                 </div>
                               ) : (
@@ -729,6 +793,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             onView={openView}
             onAssign={openAssign}
             truckReasons={truckReasons}
+            getNote={rescheduleNote}
             maintenanceBlocks={maintenanceBlocks}
             layout="split"
           />
@@ -758,11 +823,12 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                     <div>
                       <p className="text-sm font-medium text-red-800">Barangay pass / permit required</p>
                       <p className="mt-0.5 text-sm text-red-700">This booking requires a barangay pass or permit. Please verify it before dispatching the assigned resources.</p>
-                      {crewLocked && <p className="mt-1.5 text-sm font-medium text-red-800">The truck, driver and helpers are locked because the permit is filed under them. You can still change the dispatch time, garage and delivery type.</p>}
+                      {crewLocked && !replaceMode && <p className="mt-1.5 text-sm font-medium text-red-800">The truck, driver and helpers are locked because the permit is filed under them. You can still change the dispatch time, garage and delivery type.</p>}
                     </div>
                   </div>
                 )}
 
+                {replaceMode && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">The truck for this booking is unavailable. Choose another truck of the same type; the date, driver, helpers, time and garage stay as they are.</p>}
                 <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
@@ -800,7 +866,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                   <div className="grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2">
                     <div>
                       <Label className="mb-1.5 block text-[13px] font-medium text-slate-700">Dispatch time <span className="text-red-600">*</span></Label>
-                      <Select value={assignTime} onValueChange={setAssignTime}>
+                      <Select disabled={replaceMode} value={assignTime} onValueChange={setAssignTime}>
                         <SelectTrigger onBlur={() => touchAssignmentField('time')} aria-label="Dispatch time" aria-required="true" aria-invalid={assignmentFieldError('time', assignTime)} className={`h-[42px] justify-start rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 shadow-none [&>span]:flex-1 [&>svg:last-child]:ml-auto ${assignmentFieldError('time', assignTime) ? 'border-red-500' : ''}`}>
                           <Clock3 className="mr-2 h-[18px] w-[18px] shrink-0 text-slate-500" aria-hidden="true" /><SelectValue placeholder="Select or type a time" />
                         </SelectTrigger>
@@ -815,7 +881,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
                     <div>
                       <Label className="mb-1.5 block text-[13px] font-medium text-slate-700">Delivery type <span className="text-red-600">*</span></Label>
-                      <Select value={selectedDeliveryType} onValueChange={value => handleDeliveryTypeChange(value as 'Inhouse' | 'Subcon' | '')}>
+                      <Select disabled={replaceMode} value={selectedDeliveryType} onValueChange={value => handleDeliveryTypeChange(value as 'Inhouse' | 'Subcon' | '')}>
                         <SelectTrigger onBlur={() => touchAssignmentField('deliveryType')} aria-required="true" aria-invalid={assignmentFieldError('deliveryType', selectedDeliveryType)} className={`h-[42px] justify-start rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 shadow-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20 [&>span]:flex-1 [&>span]:text-left [&>svg:last-child]:ml-auto ${assignmentFieldError('deliveryType', selectedDeliveryType) ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}>
                           <PackageCheck className="mr-2 h-[18px] w-[18px] shrink-0 text-slate-500" aria-hidden="true" /><SelectValue placeholder="Select or type a delivery type" />
                         </SelectTrigger>
@@ -833,7 +899,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                   <div className="grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2">
                     <div>
                       <Label className="mb-1.5 block text-[13px] font-medium text-slate-700">Garage (vehicle location) <span className="text-red-600">*</span></Label>
-                      <Select disabled={isSubcon} value={selectedGarage} onValueChange={setSelectedGarage}>
+                      <Select disabled={isSubcon || replaceMode} value={selectedGarage} onValueChange={setSelectedGarage}>
                         <SelectTrigger onBlur={() => touchAssignmentField('garage')} aria-required="true" aria-invalid={assignmentFieldError('garage', selectedGarage)} className={`h-[42px] justify-start rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 shadow-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20 [&>span]:flex-1 [&>span]:text-left [&>svg:last-child]:ml-auto ${assignmentFieldError('garage', selectedGarage) ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}>
                           <Warehouse className="mr-2 h-[18px] w-[18px] shrink-0 text-slate-500" aria-hidden="true" /><SelectValue placeholder={isSubcon ? 'Not needed for Subcon' : 'Select or type a garage'} />
                         </SelectTrigger>
@@ -844,7 +910,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
                     <div>
                       <Label className="mb-1.5 block text-[13px] font-medium text-slate-700">Vehicle <span className="text-red-600">*</span></Label>
-                      <Select disabled={crewLocked || isSubcon} value={selectedVehicle} onValueChange={value => { setSelectedVehicle(value); setSelectedHelpers([]); setHelperSlotCount(1); }}>
+                      <Select disabled={(crewLocked && !replaceMode) || isSubcon} value={selectedVehicle} onValueChange={value => { setSelectedVehicle(value); if (replaceMode) return; setSelectedHelpers([]); setHelperSlotCount(1); }}>
                         <SelectTrigger onBlur={() => touchAssignmentField('vehicle')} aria-required="true" aria-invalid={assignmentFieldError('vehicle', selectedVehicle)} className={`h-[42px] justify-start rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 shadow-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20 [&>span]:flex-1 [&>span]:text-left [&>svg:last-child]:ml-auto ${assignmentFieldError('vehicle', selectedVehicle) ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}>
                           <TruckIcon className="mr-2 h-[18px] w-[18px] shrink-0 text-slate-500" aria-hidden="true" /><SelectValue placeholder={isSubcon ? 'Not needed for Subcon' : 'Select or type a vehicle'} />
                         </SelectTrigger>
@@ -964,7 +1030,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
               <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
                 <button type="button" onClick={() => { setAssignTarget(null); setAssignmentTouched({}); }} className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
                 <button type="button" onClick={handleAssign} disabled={!assignTime || !selectedDeliveryType || !resourcesComplete || selectedHelpers.slice(0, helperSlots).filter(Boolean).length < helperSlots || blockedMessages.length > 0 || (unverifiedMessages.length > 0 && !travelConfirmed)} className="inline-flex h-10 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#141a6b] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400">
-                  <Check className="h-4 w-4" aria-hidden="true" />Confirm assignment
+                  <Check className="h-4 w-4" aria-hidden="true" />{replaceMode ? 'Replace truck' : 'Confirm assignment'}
                 </button>
               </div>
             </>

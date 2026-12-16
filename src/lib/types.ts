@@ -156,6 +156,7 @@ export interface Vehicle {
   brand: string;
   model: string;
   type: string;
+  truckTypeId?: string | null;
   year: number;
   capacity: string;
   color: string;
@@ -242,6 +243,7 @@ export interface ScheduleEntry {
   bookingId: string;
   bookingNo?: string;
   bookingStatus: BookingStatus;
+  rescheduleApprovalRequired?: boolean;
   client: string;
   service?: string;
   date: string;
