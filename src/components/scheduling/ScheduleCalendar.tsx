@@ -144,6 +144,8 @@ type Props = {
   layout?: 'combined' | 'split';
   /** Why each flagged booking's truck is unavailable, by booking id. */
   truckReasons?: Record<string, string>;
+  /** The note for a booking that needs rescheduling (spec bms/0056). */
+  getNote?: (entry: ScheduleEntry) => string | null;
   maintenanceBlocks?: MaintenanceBlock[];
 };
 
@@ -172,7 +174,7 @@ function DetailGroup({ title, children }: { title: string; children: ReactNode }
 const readableService = (value: string) => (value === value.toUpperCase() ? value.charAt(0) + value.slice(1).toLowerCase() : value);
 
 /** Month overview with a readable agenda for the selected day. Shared by Admin and Operations. */
-export default function ScheduleCalendar({ schedules, year, month, onMonthChange, canAssign, getCrew, getConflicts = () => [], onView, onAssign, layout = 'combined', truckReasons = {}, maintenanceBlocks = [] }: Props) {
+export default function ScheduleCalendar({ schedules, year, month, onMonthChange, canAssign, getCrew, getConflicts = () => [], getNote = rescheduleReason, onView, onAssign, layout = 'combined', truckReasons = {}, maintenanceBlocks = [] }: Props) {
   const blocksOn = (dateKey: string) => maintenanceBlocks.filter(block => block.startDate <= dateKey && dateKey <= block.endDate);
   const split = layout === 'split';
   const today = localDateKey(new Date());
@@ -404,7 +406,7 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                     )}
                   </DetailGroup>
 
-                  {canAssign && rescheduleReason(entry) && <p role="note" className="text-sm text-amber-800">{truckReasons[entry.id] && `${truckReasons[entry.id]} `}{rescheduleReason(entry)}</p>}
+                  {canAssign && rescheduleReason(entry) && <p role="note" className="text-sm text-amber-800">{getNote(entry)}</p>}
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {canAssign && entry.status === 'Unassigned' && !rescheduleReason(entry) ? (
                       <button type="button" onClick={() => onAssign(entry)} className="inline-flex h-10 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#030848] px-5 text-sm font-medium text-white hover:bg-[#1a1f6e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/40 focus-visible:ring-offset-2"><ClipboardList size={15} aria-hidden="true" />Assign</button>
