@@ -9,6 +9,7 @@ import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { highlightClass, scrollToRow, useRecordTarget } from '../../lib/record-target';
 import { Eye, XCircle, AlertTriangle, CheckCircle, CalendarDays, Printer, Truck, Clock3 } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import type { Booking, BookingStatus } from '../../lib/types';
@@ -46,6 +47,18 @@ export default function Bookings() {
   };
   const [statusFilter, setStatusFilter] = useState<BookingFilter>('All');
   const [viewBooking, setViewBooking] = useState<Booking | null>(null);
+  // A notification names its booking (spec bms/0021): list it and highlight its row, without opening it
+  const [highlight, setHighlight] = useState('');
+  useRecordTarget(({ record, recordNo }) => {
+    if (!record || !recordNo) return;
+    setViewBooking(null);
+    setStatusFilter('All');
+    setDateFrom('');
+    setDateTo('');
+    setSearch(recordNo);
+    setCurrentPage(1);
+    setHighlight(record);
+  });
   const [discrepancyModal, setDiscrepancyModal] = useState<Booking | null>(null);
   const [discrepancyNote, setDiscrepancyNote] = useState('');
   const [generateJO, setGenerateJO] = useState<Booking | null>(null);
@@ -187,7 +200,7 @@ export default function Bookings() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {paginated.map(b => (
-                <tr key={b.id} className="hover:bg-slate-50 transition-colors">
+                <tr key={b.id} ref={b.id === highlight ? scrollToRow : undefined} aria-current={b.id === highlight || undefined} className={`transition-colors ${b.id === highlight ? highlightClass : 'hover:bg-slate-50'}`}>
                   <td className="w-px whitespace-nowrap px-3 py-2 pr-6 align-middle">
                     <div className="flex flex-col items-start gap-1">
                       <span className="whitespace-nowrap font-mono text-sm font-medium text-slate-900">{b.bookingNo ?? '-'}</span>
