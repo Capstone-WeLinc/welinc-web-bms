@@ -23,6 +23,7 @@ import autoTable from 'jspdf-autotable';
 import { exportPostServiceExcel, toPostServiceExcelDate } from '../../lib/documents/postServiceExcel';
 import type { Booking } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
+import { highlightClass, scrollToRow, useRecordTarget } from '../../lib/record-target';
 import KPICard from '../../components/shared/KpiCard';
 import { Textarea } from '../../components/ui/Textarea';
 import { Dialog, DialogContent, DialogClose } from '../../components/ui/Dialog';
@@ -390,6 +391,19 @@ export default function CsPostService() {
     setCurrentPage(1);
   }, [search, filter, dateFrom, dateTo]);
 
+  // A notification names its booking (spec bms/0021): list it and highlight its row, without opening it
+  const [highlight, setHighlight] = useState('');
+  useRecordTarget(({ recordNo }) => {
+    if (!recordNo) return;
+    setViewBooking(null);
+    setFilter('All');
+    setDateFrom('');
+    setDateTo('');
+    setSearch(recordNo);
+    setCurrentPage(1);
+    setHighlight(recordNo);
+  });
+
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;
   const paginatedBookings = list.items;
@@ -719,7 +733,7 @@ export default function CsPostService() {
               {paginatedBookings.map((booking) => {
                 const statusLabel = getCustomerServiceStatus(booking);
                 return (
-                  <tr key={`${filter}-${booking.bookingId || booking.id}`} className="hover:bg-slate-50">
+                  <tr key={`${filter}-${booking.bookingId || booking.id}`} ref={booking.bookingNo === highlight ? scrollToRow : undefined} aria-current={booking.bookingNo === highlight || undefined} className={booking.bookingNo === highlight ? highlightClass : 'hover:bg-slate-50'}>
                     <td className="px-3 py-2 font-mono font-medium text-slate-800">{booking.bookingNo || '-'}</td>
                     <td className="px-3 py-2 text-slate-900">{booking.client}</td>
                     <td className="px-3 py-2 text-slate-500">{booking.date || '-'}</td>

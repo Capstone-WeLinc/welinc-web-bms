@@ -6,6 +6,7 @@ import { Bell, BellRing, CheckCheck, Settings, TriangleAlert, X } from 'lucide-r
 import { toast } from '../../lib/toast';
 import { useApp } from '../../contexts/AppContext';
 import { api } from '../../lib/api';
+import { notificationPath } from '../../lib/notification-link';
 import { desktopNotificationState, showDesktopNotification } from '../../lib/desktopPopups';
 import NotificationSettings from './NotificationSettings';
 
@@ -27,6 +28,8 @@ type Notification = {
   href: string | null;
   createdAt: string;
   read: boolean;
+  bookingUuid?: string | null;
+  bookingNo?: string | null;
 };
 type NotificationPage = { items: Notification[]; unread: number };
 type Filter = 'unread' | 'all';
@@ -148,13 +151,19 @@ export default function NotificationBell() {
   // Ids already shown, so only notifications that arrive while the app is open pop up a toast
   const seenRef = useRef<Set<string> | null>(null);
   const inFlightRef = useRef(false);
+  // Read marks being saved, and how many there have been: a list asked for before or during a save
+  // still shows the old marks, so it is dropped instead of turning items unread again
+  const savingRef = useRef(0);
+  const marksRef = useRef(0);
 
   const refresh = useCallback(async () => {
     if (!user || inFlightRef.current) return;
     if (document.visibilityState !== 'visible' && desktopNotificationState() !== 'on') return;
     inFlightRef.current = true;
+    const marks = marksRef.current;
     try {
       const { data } = await api.get<NotificationPage>('/notifications');
+      if (savingRef.current > 0 || marks !== marksRef.current) return;
       const items = data.items ?? [];
       const seen = seenRef.current;
       const fresh = seen ? items.filter((item) => !item.read && !seen.has(item.id)) : [];
@@ -210,19 +219,29 @@ export default function NotificationBell() {
     setShown(PAGE_SIZE);
   };
 
+  /** Saves a read mark, then lists again so what is shown is what the server holds. */
+  const saveRead = (path: string) => {
+    savingRef.current += 1;
+    marksRef.current += 1;
+    api.post(path)
+      .catch(() => { toast.error("Couldn't mark as read"); })
+      .finally(() => { savingRef.current -= 1; void refresh(); });
+  };
+
   const markAllRead = () => {
     setNotifications((current) => current.map((item) => ({ ...item, read: true })));
     setUnreadCount(0);
-    api.post('/notifications/read-all').catch(() => { void refresh(); });
+    saveRead('/notifications/read-all');
   };
   const openNotification = (item: Notification) => {
     if (!item.read) {
       setNotifications((current) => current.map((entry) => entry.id === item.id ? { ...entry, read: true } : entry));
       setUnreadCount((count) => Math.max(0, count - 1));
-      api.post(`/notifications/${encodeURIComponent(item.id)}/read`).catch(() => { void refresh(); });
+      saveRead(`/notifications/${encodeURIComponent(item.id)}/read`);
     }
     setOpen(false);
-    if (item.href) navigate(item.href);
+    const path = notificationPath(item);
+    if (path) navigate(path);
   };
 
   openRef.current = openNotification;

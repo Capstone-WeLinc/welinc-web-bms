@@ -15,6 +15,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from '../../lib/toast';
 import { UserCheck, Truck, CalendarCheck, CalendarClock, CalendarDays, Search, ClipboardList, Eye, Pencil, Clock3, Warehouse, PackageCheck, TruckIcon, ContactRound, UsersRound, TriangleAlert, MoreVertical, Check, Plus, X, Info } from 'lucide-react';
 import { api } from '../../lib/api';
+import { highlightClass, scrollToRow, useRecordTarget } from '../../lib/record-target';
 import { normalizeBookingStatus } from '../../lib/booking';
 import type { Booking, ScheduleEntry, Vehicle, Driver, Helper } from '../../lib/types';
 import { useCrewLeaveConflicts } from '../../hooks/useCrewLeaveConflicts';
@@ -157,7 +158,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const [statusFilter, setStatusFilter] = useState<ScheduleStatusFilter>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(8);
-  const [, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [, setLoadError] = useState<string | null>(null);
 
 
@@ -258,6 +259,25 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
     navigate(location.pathname, { replace: true, state: null });
     openAssign(entry);
   }, [assignBookingId, schedules]);
+
+  // A notification names its booking (spec bms/0021): list it and highlight its row, without opening it
+  const [highlight, setHighlight] = useState('');
+  const [wanted, setWanted] = useState<{ record: string; recordNo: string } | null>(null);
+  useRecordTarget(({ record, recordNo }) => {
+    if (!record || !recordNo) return;
+    setViewTarget(null);
+    setViewMode('list');
+    setStatusFilter('All');
+    setSearch(recordNo);
+    setCurrentPage(1);
+    setHighlight(record);
+    setWanted({ record, recordNo });
+  });
+  useEffect(() => {
+    if (!wanted || isLoading) return;
+    setWanted(null);
+    if (!schedules.some(schedule => schedule.id === wanted.record)) toast.error(`${wanted.recordNo} is no longer on the schedule.`);
+  }, [wanted, isLoading, schedules]);
 
   // A truck or crew member is only taken on the dates they're booked, and can take a
   // second job that day when the times and distance allow it. The backend decides this.
@@ -682,7 +702,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                   const driver = getScheduleDriver(s);
                   const conflicts = conflictsForSchedule(s);
                   return (
-                    <tr key={s.id} className="hover:bg-slate-50 transition-colors">
+                    <tr key={s.id} ref={s.id === highlight ? scrollToRow : undefined} aria-current={s.id === highlight || undefined} className={`transition-colors ${s.id === highlight ? highlightClass : 'hover:bg-slate-50'}`}>
                       <td className="px-3 py-2 align-middle">
                         <span className="inline-block min-w-[190px] pr-6 text-sm font-mono font-medium text-slate-900 whitespace-nowrap">{s.bookingNo ?? '-'}</span>
                       </td>

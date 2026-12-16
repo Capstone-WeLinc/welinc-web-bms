@@ -30,6 +30,7 @@ import { PreTripInspectionReview } from '../../components/operations/PreTripInsp
 import { formatPhoneLocal } from '../../lib/phone';
 import { withPostService } from '../../lib/job-order';
 import { usePagedList } from '../../lib/paged-list';
+import { highlightClass, scrollToRow, useRecordTarget } from '../../lib/record-target';
 import type { JobOrder, ScheduleEntry, Booking } from '../../lib/types';
 import StatusBadge from '../../components/shared/StatusBadge';
 import KPICard from '../../components/shared/KpiCard';
@@ -109,6 +110,17 @@ export default function OperationsJobOrder() {
   const [listLoaded, setListLoaded] = useState(false);
   const [lookupsLoaded, setLookupsLoaded] = useState(false);
   const loading = !listLoaded || !lookupsLoaded;
+  // A notification names its booking (spec bms/0021): list its job order and highlight the row, without opening it
+  const [highlight, setHighlight] = useState('');
+  useRecordTarget(({ record, recordNo }) => {
+    if (!record || !recordNo) return;
+    setViewJobOrder(null);
+    setStatusFilter('All');
+    setServiceDateFilter('');
+    setSearch(recordNo);
+    setCurrentPage(1);
+    setHighlight(record);
+  });
   useEffect(() => {
     let current = true;
     withPostService(list.items).then((rows) => {
@@ -469,7 +481,7 @@ export default function OperationsJobOrder() {
                   const driverLabel = getDriverLabel(schedule);
                   const conflicts = getCrewConflicts(jo);
                   return (
-                  <tr key={jo.id} className="hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors">
+                  <tr key={jo.id} ref={jo.booking?.id === highlight ? scrollToRow : undefined} aria-current={jo.booking?.id === highlight || undefined} className={`transition-colors ${jo.booking?.id === highlight ? highlightClass : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'}`}>
                     <td className="px-3 py-2 font-mono font-semibold text-slate-900 dark:text-white whitespace-nowrap">{jo.jobOrderNo || '—'}</td>
                     <td className="px-3 py-2 font-mono font-medium text-slate-900 dark:text-slate-300 whitespace-nowrap">{jo.bookingNo ?? '-'}</td>
                     <td className="px-3 py-2 text-slate-900 dark:text-slate-300">{jo.client}</td>

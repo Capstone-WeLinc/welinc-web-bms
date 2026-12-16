@@ -10,6 +10,7 @@ import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import ApprovalPanel from '../../components/approvals/ApprovalPanel';
 import ApprovalDetailsModal from '../../components/approvals/ApprovalDetailsModal';
 import ApprovalStatusBadge from '../../components/approvals/ApprovalStatusBadge';
+import { highlightClass, scrollToRow, useRecordTarget } from '../../lib/record-target';
 import {
   dueInfo, manilaDate, peso, requestStyle, shortDetails, typeText,
   type ApprovalItem, type ItemType,
@@ -109,6 +110,34 @@ export default function Approvals() {
     catch { toast.error('Unable to load approval details.'); setSelected(null); }
     finally { setDetailLoading(false); }
   };
+  // A notification names its request by id, or by booking (spec bms/0021): list it and highlight the row, without
+  // opening it. It may be decided already, so History is searched when it is no longer waiting.
+  const [highlight, setHighlight] = useState('');
+  useRecordTarget(async ({ id, recordNo }) => {
+    if (!id && !recordNo) return;
+    const find = async (status?: 'history') => {
+      const { data } = await api.get<PageResult>('/approvals', { params: { status, type: filter, search: recordNo || undefined, limit: 100 } });
+      return data.items.find((item) => (id ? item.id === id : item.bookingNo === recordNo));
+    };
+    try {
+      let next: View = 'waiting';
+      let found = await find();
+      if (!found) { next = 'history'; found = await find('history'); }
+      if (!found) return;
+      closePanel();
+      setSearchParams({ ...(next === 'history' ? { view: next } : {}), ...(filter === 'all' ? {} : { type: filter }) });
+      setSubtype('');
+      setDecision('');
+      setDateFrom('');
+      setDateTo('');
+      setSearch(found.bookingNo ?? recordNo);
+      setPage(1);
+      setHighlight(itemKey(found));
+    } catch {
+      toast.error('Unable to find that approval.');
+    }
+  });
+
   const decide = async (choice: 'approve' | 'reject', reason?: string) => {
     if (!selected) return;
     setBusy(true);
@@ -175,8 +204,8 @@ export default function Approvals() {
     const style = requestStyle(item);
     const due = dueInfo(item.submittedAt);
     // History rows open only from their View icon, so the row itself isn't clickable there.
-    return <tr key={itemKey(item)} onClick={hasCheckbox ? () => void toggleRow(item) : undefined} aria-selected={hasCheckbox ? open : undefined}
-      className={`border-b border-slate-100 transition-colors last:border-b-0 ${hasCheckbox ? 'cursor-pointer' : ''} ${open ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
+    return <tr key={itemKey(item)} ref={itemKey(item) === highlight ? scrollToRow : undefined} aria-current={itemKey(item) === highlight || undefined} onClick={hasCheckbox ? () => void toggleRow(item) : undefined} aria-selected={hasCheckbox ? open : undefined}
+      className={`border-b border-slate-100 transition-colors last:border-b-0 ${hasCheckbox ? 'cursor-pointer' : ''} ${open ? 'bg-blue-50/70' : itemKey(item) === highlight ? highlightClass : 'hover:bg-slate-50'}`}>
       {hasCheckbox && <td className="w-12 px-3 py-2 align-middle" onClick={(event) => event.stopPropagation()}>
         <input type="checkbox" checked={open} onChange={() => void toggleRow(item)} aria-label={`${open ? 'Close' : 'Open'} ${item.bookingNo}`}
           className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-blue-600" />
