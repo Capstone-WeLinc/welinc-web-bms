@@ -621,12 +621,12 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       <PageHeader icon={CalendarCheck} title="SCHEDULING" subtitle={<>Schedule bookings and assigns <span className="font-medium text-[#d4a72c]">trucks and teams</span>.</>} subtitleClassName="mt-1 text-sm text-slate-500" />
       <MaintenanceReviews onDecided={loadMaintenanceBlocks} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {viewMode === 'list' && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KPICard label="For Plotting" value={forPlotting} icon={Truck} iconColor="#f59e0b" variant="dashboard-compact" />
         <KPICard label="Assigned Bookings" value={assigned} icon={UserCheck} iconColor="#10b981" variant="dashboard-compact" />
         <KPICard label="Unassigned Bookings" value={unassigned} icon={ClipboardList} iconColor="#94a3b8" variant="dashboard-compact" />
         <KPICard label="Needs Reschedule" value={needsRescheduleCount} icon={CalendarClock} iconColor="#dc2626" variant="dashboard-compact" />
-      </div>
+      </div>}
 
       {crewConflicts.length > 0 && (
         <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -645,8 +645,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       {/* Search + Filters sit on top of the table as one connected card. */}
       <div>
       <div className={`flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800 ${viewMode === 'calendar' ? 'mb-4' : 'border-b-0'}`}>
-        {viewMode === 'list' ? (
-          <div className="relative w-full lg:max-w-md">
+        <div className="relative w-full lg:max-w-md">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               value={search}
@@ -655,11 +654,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
               className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0a0f2e]/20 placeholder:text-slate-400"
             />
           </div>
-        ) : (
-          <div />
-        )}
         <div className="flex gap-2 flex-wrap items-center">
-          <StatusFilter options={STATUS_FILTER_OPTIONS} value={statusFilter} onChange={handleStatusFilter} />
+          {viewMode === 'list' && <StatusFilter options={STATUS_FILTER_OPTIONS} value={statusFilter} onChange={handleStatusFilter} />}
           <button
             type="button"
             aria-pressed={viewMode === 'calendar'}
@@ -815,7 +811,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             truckReasons={truckReasons}
             getNote={rescheduleNote}
             maintenanceBlocks={maintenanceBlocks}
-            layout="split"
+            search={search}
           />
         )}
       </div>
