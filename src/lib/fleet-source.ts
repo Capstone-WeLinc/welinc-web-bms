@@ -36,9 +36,9 @@ export function availabilityPageUrl(filters: AvailabilityFilters): string {
  * from an older backend is read as one page holding everything.
  */
 export function readAvailabilityPage<Raw, Row>(
-  data: Raw[] | { vehicles?: Raw[]; fleet?: FleetSource; total?: number; page?: number; garages?: string[]; types?: string[] } | null | undefined,
+  data: Raw[] | { vehicles?: Raw[]; fleet?: FleetSource; total?: number; page?: number; garages?: string[]; types?: string[]; codingUnchecked?: boolean } | null | undefined,
   normalize: (raw: Raw) => Row,
-): { vehicles: Row[]; fleet: FleetSource; total: number; page: number | null; garages: string[]; types: string[] } {
+): { vehicles: Row[]; fleet: FleetSource; total: number; page: number | null; garages: string[]; types: string[]; codingUnchecked?: boolean } {
   const { vehicles, fleet } = readAvailability(data, normalize);
   if (Array.isArray(data) || !data) return { vehicles, fleet, total: vehicles.length, page: null, garages: [], types: [] };
   return {
@@ -47,6 +47,7 @@ export function readAvailabilityPage<Raw, Row>(
     page: typeof data.page === 'number' ? data.page : null,
     garages: Array.isArray(data.garages) ? data.garages : [],
     types: Array.isArray(data.types) ? data.types : [],
+    ...(data.codingUnchecked ? { codingUnchecked: true } : {}),
   };
 }
 
