@@ -18,7 +18,7 @@ import { FRESH_FLEET, availabilityPageUrl, filterOptions, fleetUpdatedLabel, rea
 
 type ActiveTab = 'vehicles' | 'drivers' | 'helpers';
 
-type DisplayVehicleStatus = 'Available' | 'Assigned' | 'Under Maintenance' | 'Under Repair';
+type DisplayVehicleStatus = 'Available' | 'Assigned' | 'Under Maintenance' | 'Under Repair' | 'Unavailable';
 
 type VehicleCrewMember = { id: string; name: string };
 type VehicleAvailabilityRecord = Vehicle & {
@@ -30,6 +30,8 @@ type VehicleAvailabilityRecord = Vehicle & {
   requiredHelpersMax?: number;
   driver?: VehicleCrewMember | null;
   helpers?: VehicleCrewMember[];
+  /** Set on the "Unavailable" filter's results: number coding applies right now (spec bms/0083). */
+  numberCoding?: { start?: string; end?: string } | null;
   currentAssignment?: {
     bookingNumber?: string | null;
     jobOrderNumber?: string | null;
@@ -43,7 +45,7 @@ type VehicleAvailabilityRecord = Vehicle & {
   statusDetails?: { reason?: string | null; since?: string | null; expectedBack?: string | null; remarks?: string | null } | null;
 };
 
-const VEHICLE_FILTERS: Array<DisplayVehicleStatus | 'All'> = ['All', 'Available', 'Assigned', 'Under Maintenance', 'Under Repair'];
+const VEHICLE_FILTERS: Array<DisplayVehicleStatus | 'All'> = ['All', 'Available', 'Assigned', 'Under Maintenance', 'Under Repair', 'Unavailable'];
 const DRIVER_FILTERS: Array<CrewStatus | 'All'> = ['All', 'Available', 'Unavailable', 'On Duty', 'On Leave'];
 const HELPER_FILTERS: Array<CrewStatus | 'All'> = ['All', 'Available', 'Unavailable', 'On Duty', 'On Leave'];
 
@@ -111,6 +113,7 @@ function normalizeVehicle(vehicle: Partial<Omit<VehicleAvailabilityRecord, 'stat
     currentAssignment: vehicle.currentAssignment || null,
     upcomingSchedule: Array.isArray(vehicle.upcomingSchedule) ? vehicle.upcomingSchedule : [],
     statusDetails: vehicle.statusDetails || null,
+    numberCoding: vehicle.numberCoding || null,
   };
 }
 
@@ -157,7 +160,8 @@ function getInitials(name: string) {
 }
 
 // "Assigned" means booked today. A truck is free on every other date, even with a regular driver.
-function getDisplayVehicleStatus(vehicle: Vehicle): DisplayVehicleStatus {
+function getDisplayVehicleStatus(vehicle: VehicleAvailabilityRecord): DisplayVehicleStatus {
+  if (vehicle.numberCoding) return 'Unavailable';
   const backendStatus = vehicle.status;
   if (backendStatus === 'Under Maintenance') return 'Under Maintenance';
   if (backendStatus === 'Under Repair') return 'Under Repair';
@@ -167,7 +171,7 @@ function getDisplayVehicleStatus(vehicle: Vehicle): DisplayVehicleStatus {
 }
 
 type RawVehicle = Partial<Omit<VehicleAvailabilityRecord, 'status'>> & { status?: string };
-type AvailabilityAnswer = RawVehicle[] | { vehicles?: RawVehicle[]; fleet?: FleetSource; total?: number; page?: number; garages?: string[]; types?: string[] };
+type AvailabilityAnswer = RawVehicle[] | { vehicles?: RawVehicle[]; fleet?: FleetSource; total?: number; page?: number; garages?: string[]; types?: string[]; codingUnchecked?: boolean };
 // The server searches, filters and pages the trucks, and reads bookings only for the page shown
 // (spec bms/0032); `include=fleet` adds whether the list is VMMS's latest answer (spec bms/0026).
 const SEARCH_DELAY_MS = 300;
@@ -208,6 +212,7 @@ export default function VehicleAvailability() {
   const [typeFilter, setTypeFilter] = useState<string>('All');
   const [fleet, setFleet] = useState<FleetSource>(FRESH_FLEET);
   const [page, setPage] = useState(1);
+  const [codingUnchecked, setCodingUnchecked] = useState(false);
   // Spec bms/0032: the server sends one page of trucks, how many match, and the filter menus' values
   const [vehiclesTotal, setVehiclesTotal] = useState(0);
   const [vehicleGarages, setVehicleGarages] = useState<string[]>([]);
@@ -242,6 +247,7 @@ export default function VehicleAvailability() {
         setVehiclesTotal(answer.total);
         setVehicleGarages(answer.garages);
         setVehicleTypes(answer.types);
+        setCodingUnchecked(Boolean(answer.codingUnchecked));
         // The server shows the last page when the list shrank under the one asked for
         if (answer.page !== null) setPage(answer.page);
         setVehiclesError(false);
@@ -448,6 +454,13 @@ export default function VehicleAvailability() {
             <span className="font-semibold">VMMS offline{fleet.updatedAt ? `, last updated ${fleetUpdatedLabel(fleet.updatedAt)}` : ''}.</span>{' '}
             Truck statuses may be out of date. Trucks can't be assigned until VMMS is back.
           </p>
+        </div>
+      )}
+
+      {activeTab === 'vehicles' && codingUnchecked && !vehiclesLoading && !vehiclesError && (
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>Number coding could not be checked, so some trucks shown as Available may be restricted right now.</p>
         </div>
       )}
 
@@ -762,7 +775,7 @@ function VehicleDetails({
     setLoading(true);
     setFailed(false);
     api.get<VehicleAvailabilityRecord>(`/bms/config/vehicles/availability/${encodeURIComponent(vehicle.id)}/details`)
-      .then(({ data }) => { if (active) setDetails(normalizeVehicle(data)); })
+      .then(({ data }) => { if (active) setDetails({ ...normalizeVehicle(data), numberCoding: vehicle.numberCoding }); })
       .catch((error) => { console.error('Failed to load vehicle details', error); if (active) setFailed(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -860,6 +873,12 @@ function VehicleDetails({
                   <VehicleModalField label="Since" value={details.statusDetails?.since} />
                   <VehicleModalField label="Expected back" value={details.statusDetails?.expectedBack} />
                   <VehicleModalField label="Remarks" value={details.statusDetails?.remarks} />
+                </div>
+              </section> : status === 'Unavailable' ? <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+                <VehicleModalSectionTitle>Number coding</VehicleModalSectionTitle>
+                <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-sm text-rose-800">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Number coding restricts this vehicle right now.</span>
                 </div>
               </section> : <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <VehicleModalSectionTitle>Current assignment</VehicleModalSectionTitle>

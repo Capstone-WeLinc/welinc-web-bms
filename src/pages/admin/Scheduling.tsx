@@ -10,6 +10,7 @@ import ScheduleDetailsDialog from '../../components/shared/ScheduleDetailsDialog
 import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
 import MaintenanceReviews from '../../components/scheduling/MaintenanceReviews';
+import TripEligibilityNotice from '../../components/scheduling/TripEligibilityNotice';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from '../../lib/toast';
@@ -171,6 +172,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   // Assignment form state
   const [assignTime, setAssignTime] = useState('');
   const [selectedVehicle, setSelectedVehicle] = useState('');
+  const [codingRestricted, setCodingRestricted] = useState(false);
   const [selectedDriver, setSelectedDriver] = useState('');
   const [selectedHelpers, setSelectedHelpers] = useState<string[]>([]);
   const [helperSlotCount, setHelperSlotCount] = useState(1);
@@ -925,7 +927,10 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                     </div>
 
                     <div>
-                      <Label className="mb-1.5 block text-[13px] font-medium text-slate-700">Vehicle <span className="text-red-600">*</span></Label>
+                      <div className="relative mb-1.5">
+                        <Label className="block text-[13px] font-medium text-slate-700">Vehicle <span className="text-red-600">*</span></Label>
+                        {!isSubcon && <TripEligibilityNotice bookingId={assignTarget.id} vehicleId={selectedVehicle} time={assignTime} onRestricted={setCodingRestricted} />}
+                      </div>
                       <Select disabled={(crewLocked && !replaceMode) || isSubcon} value={selectedVehicle} onValueChange={value => { setSelectedVehicle(value); if (replaceMode) return; setSelectedHelpers([]); setHelperSlotCount(1); }}>
                         <SelectTrigger onBlur={() => touchAssignmentField('vehicle')} aria-required="true" aria-invalid={assignmentFieldError('vehicle', selectedVehicle)} className={`h-[42px] justify-start rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 shadow-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20 [&>span]:flex-1 [&>span]:text-left [&>svg:last-child]:ml-auto ${assignmentFieldError('vehicle', selectedVehicle) ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}>
                           <TruckIcon className="mr-2 h-[18px] w-[18px] shrink-0 text-slate-500" aria-hidden="true" /><SelectValue placeholder={isSubcon ? 'Not needed for Subcon' : 'Select or type a vehicle'} />
@@ -1045,7 +1050,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
               <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
                 <button type="button" onClick={() => { setAssignTarget(null); setAssignmentTouched({}); }} className="inline-flex h-10 w-fit items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
-                <button type="button" onClick={handleAssign} disabled={!assignTime || !selectedDeliveryType || !resourcesComplete || selectedHelpers.slice(0, helperSlots).filter(Boolean).length < helperSlots || blockedMessages.length > 0 || (unverifiedMessages.length > 0 && !travelConfirmed)} className="inline-flex h-10 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#141a6b] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400">
+                <button type="button" onClick={handleAssign} disabled={codingRestricted || !assignTime || !selectedDeliveryType || !resourcesComplete || selectedHelpers.slice(0, helperSlots).filter(Boolean).length < helperSlots || blockedMessages.length > 0 || (unverifiedMessages.length > 0 && !travelConfirmed)} className="inline-flex h-10 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#030848] px-4 text-sm font-medium text-white hover:bg-[#141a6b] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400">
                   <Check className="h-4 w-4" aria-hidden="true" />{replaceMode ? 'Replace truck' : 'Confirm assignment'}
                 </button>
               </div>
