@@ -24,6 +24,15 @@ export default function TripEligibilityNotice({ bookingId, vehicleId, time, onRe
 }) {
   const [result, setResult] = useState<Result | null>(null);
   const dispatchTime = to24Hour(time);
+  // Spec bms/0072: assignments stay allowed while the VMMS maintenance feed is old, but say so
+  const [feedStale, setFeedStale] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    api.get<{ feed?: { stale: boolean } }>('/scheduling/maintenance-reviews')
+      .then(({ data }) => { if (!cancelled) setFeedStale(data?.feed?.stale === true); })
+      .catch(() => { /* no note when the feed status cannot be read */ });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     setResult(null);
@@ -42,7 +51,15 @@ export default function TripEligibilityNotice({ bookingId, vehicleId, time, onRe
     return () => onRestricted(false);
   }, [restricted, onRestricted]);
 
-  if (!result || (result.status !== 'restricted' && result.status !== 'unverified')) return null;
+  if (!result || (result.status !== 'restricted' && result.status !== 'unverified')) {
+    if (!feedStale || !vehicleId) return null;
+    return (
+      <span role="status" className="absolute left-16 right-0 top-1/2 flex -translate-y-1/2 items-center gap-1 text-[11px] font-medium leading-[13px] text-amber-700">
+        <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        Maintenance schedule not recently verified.
+      </span>
+    );
+  }
   // The note ends at the reason; the next step is plain from the disabled button.
   const message = result.status === 'restricted' ? result.message?.replace(/\s*Choose another truck.*$/, '') : result.message;
   return (
