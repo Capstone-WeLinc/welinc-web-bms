@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CircleCheck, Clock3, Pencil, ShieldAlert, UserCheck, Users } from 'lucide-react';
 import PageHeader from '../../components/pageheader/Pageheader';
 import TablePagination from '../../components/ui/TablePagination';
-import { SearchInput, StatusFilter } from '../../components/ui/ListSearchFilters';
+import { FilterChoice, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
+import { SearchInput } from '../../components/ui/ListSearchFilters';
 import CrewEditDialog from '../../components/availability/CrewEditDialog';
 import LicenseRenewalsPanel from '../../components/availability/LicenseRenewalsPanel';
 import { loadCrew } from '../../components/availability/crewData';
@@ -190,7 +191,7 @@ export default function CrewManagement() {
 
       <div className="flex flex-col items-start justify-between gap-4 border border-b-0 border-slate-200 bg-white p-4 lg:flex-row lg:items-center">
         <SearchInput value={search} onChange={value => { setSearch(value); setPage(1); }} placeholder={`Search ${noun} name, email, contact or license...`} />
-        <StatusFilter options={STATUS_OPTIONS} value={status} onChange={chooseStatus} allValue="All" allLabel="All Status" ariaLabel={`Filter ${kind} by status`} />
+        <FilterPanel activeCount={status !== 'All' ? 1 : 0} onClear={() => chooseStatus('All')}><FilterSection title="Status"><FilterChoice options={STATUS_OPTIONS} value={status} onChange={chooseStatus} allValue="All" ariaLabel={`Filter ${kind} by status`} /></FilterSection></FilterPanel>
       </div>
 
       <section className="!mt-0 overflow-visible border border-slate-200 bg-white">

@@ -3,7 +3,7 @@ import { Eye } from 'lucide-react';
 import { toast } from '../../lib/toast';
 import type { Booking } from '../../lib/types';
 import { usePagedList } from '../../lib/paged-list';
-import DateRangeFilter from '../../components/ui/DateRangeFilter';
+import { FilterDateRange, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
 import TablePagination from '../../components/ui/TablePagination';
 import BookingDetailsDialog from '../../components/booking/BookingDetailsDialog';
 import { SearchInput } from '../../components/ui/ListSearchFilters';
@@ -50,13 +50,9 @@ export default function BookingArchive() {
           placeholder="Search booking no. or client..."
         />
         <div className="flex flex-wrap items-center gap-3">
-          <DateRangeFilter
-            from={dateFrom}
-            to={dateTo}
-            onFromChange={(value) => { setDateFrom(value); setCurrentPage(1); }}
-            onToChange={(value) => { setDateTo(value); setCurrentPage(1); }}
-            onClear={() => { setDateFrom(''); setDateTo(''); setCurrentPage(1); }}
-          />
+          <FilterPanel activeCount={dateFrom || dateTo ? 1 : 0} onClear={() => { setDateFrom(''); setDateTo(''); setCurrentPage(1); }}>
+            <FilterSection title="Date Range"><FilterDateRange from={dateFrom} to={dateTo} onFromChange={(value) => { setDateFrom(value); setCurrentPage(1); }} onToChange={(value) => { setDateTo(value); setCurrentPage(1); }} /></FilterSection>
+          </FilterPanel>
           <p className="text-sm text-slate-500">{list.total} archived bookings</p>
         </div>
       </div>

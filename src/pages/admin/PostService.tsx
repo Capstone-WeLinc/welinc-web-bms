@@ -1,5 +1,4 @@
-import { StatusFilter } from '../../components/ui/ListSearchFilters';
-import DateRangeFilter from '../../components/ui/DateRangeFilter';
+import { FilterChoice, FilterDateRange, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
 import ExportMenu from '../../components/ui/ExportMenu';
 import ModalHeader from '../../components/ui/ModalHeader';
 import TablePagination from '../../components/ui/TablePagination';
@@ -172,9 +171,6 @@ export default function PostService() {
         title="POST-SERVICE"
         subtitle={<>Monitor completed bookings, <span className="font-medium text-[#d4a72c]">payments, and service records</span></>}
         subtitleClassName="mt-1 text-sm text-slate-500"
-        action={<div className="flex flex-wrap items-center justify-end gap-2">
-          <DateRangeFilter from={dateFrom} to={dateTo} onFromChange={setDateFrom} onToChange={setDateTo} onClear={() => { setDateFrom(''); setDateTo(''); }} />
-        </div>}
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -194,7 +190,10 @@ export default function PostService() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <StatusFilter options={FILTERS} value={filter} onChange={setFilter} />
+            <FilterPanel activeCount={[filter !== 'All', Boolean(dateFrom || dateTo)].filter(Boolean).length} onClear={() => { setFilter('All'); setDateFrom(''); setDateTo(''); }}>
+          <FilterSection title="Status"><FilterChoice options={FILTERS} value={filter} onChange={setFilter} ariaLabel="Filter by status" /></FilterSection>
+          <FilterSection title="Date Range"><FilterDateRange from={dateFrom} to={dateTo} onFromChange={setDateFrom} onToChange={setDateTo} /></FilterSection>
+        </FilterPanel>
             <ExportMenu options={[{ label: 'PDF', icon: FileText, onSelect: () => { void exportPDF(); } }, { label: 'Excel', icon: FileSpreadsheet, onSelect: () => { void exportExcel(); } }]} />
           </div>
       </div>

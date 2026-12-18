@@ -1,7 +1,7 @@
 import { RepairPanel } from '../../components/shared/Repairs';
 import * as Tabs from '@radix-ui/react-tabs';
 import type { ApiCrew } from '../../lib/api-shapes';
-import { StatusFilter } from '../../components/ui/ListSearchFilters';
+import { FilterChoice, FilterPanel, FilterSection, FilterSelect } from '../../components/ui/FilterPanel';
 import PageHeader from '../../components/pageheader/Pageheader';
 import CardPagination from '../../components/ui/CardPagination';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -415,10 +415,6 @@ export default function VehicleAvailability() {
             />
           </label>
           <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-end lg:w-auto">
-            {activeTab === 'vehicles' && <>
-              <StatusFilter options={garageOptions} value={garageFilter} onChange={setGarageFilter} allLabel="All Garages" ariaLabel="Filter by garage" />
-              <StatusFilter options={typeOptions} value={typeFilter} onChange={setTypeFilter} allLabel="All Truck Types" ariaLabel="Filter by truck type" />
-            </>}
             {activeTab !== 'vehicles' && (
               <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                 <label id="availability-service-date-label" htmlFor="availability-service-date" className="whitespace-nowrap text-sm font-medium text-slate-700">Service date</label>
@@ -434,7 +430,16 @@ export default function VehicleAvailability() {
                 />
               </div>
             )}
-            <StatusFilter options={activeFilters as string[]} value={statusFilter} onChange={setStatusFilter} />
+            <FilterPanel
+              activeCount={[statusFilter, ...(activeTab === 'vehicles' ? [garageFilter, typeFilter] : [])].filter(value => value !== 'All').length}
+              onClear={() => { setStatusFilter('All'); setGarageFilter('All'); setTypeFilter('All'); }}
+            >
+              <FilterSection title="Status"><FilterChoice options={activeFilters as string[]} value={statusFilter} onChange={setStatusFilter} ariaLabel="Filter by status" /></FilterSection>
+              {activeTab === 'vehicles' && <>
+                <FilterSelect label="Garage" options={garageOptions} value={garageFilter} onChange={setGarageFilter} allLabel="All Garages" />
+                <FilterSelect label="Truck type" options={typeOptions} value={typeFilter} onChange={setTypeFilter} allLabel="All Truck Types" />
+              </>}
+            </FilterPanel>
           </div>
         </div>
       </section>

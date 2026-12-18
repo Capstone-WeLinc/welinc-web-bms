@@ -2,7 +2,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
 import type { ApiCrew, ApiVehicle, ApiSchedule, ApiJobOrder } from '../../lib/api-shapes';
-import { StatusFilter } from '../../components/ui/ListSearchFilters';
+import { FilterChoice, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
 import DatePicker from '../../components/ui/DatePicker';
 import ModalHeader from '../../components/ui/ModalHeader';
 import TotalRow from '../../components/shared/TotalRow';
@@ -446,7 +446,7 @@ export default function OperationsJobOrder() {
                 Clear date
               </button>
             )}
-            <StatusFilter options={['All', 'Pending', 'Distributed'] as const} value={statusFilter} onChange={setStatusFilter} />
+            <FilterPanel activeCount={statusFilter !== 'All' ? 1 : 0} onClear={() => setStatusFilter('All')}><FilterSection title="Status"><FilterChoice options={['All', 'Pending', 'Distributed'] as const} value={statusFilter} onChange={setStatusFilter} ariaLabel="Filter by status" /></FilterSection></FilterPanel>
             <button type="button" onClick={() => { void exportPdf(); }} className="inline-flex h-11 w-fit items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">
               PDF
               <Download className="h-4 w-4" aria-hidden="true" />

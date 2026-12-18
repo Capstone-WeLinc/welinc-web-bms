@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RotateCcw, ShieldAlert, SquareActivity } from 'lucide-react';
 import PageHeader from '../../components/pageheader/Pageheader';
 import TablePagination from '../../components/ui/TablePagination';
-import DateRangeFilter from '../../components/ui/DateRangeFilter';
-import { SearchInput, StatusFilter } from '../../components/ui/ListSearchFilters';
+import { FilterDateRange, FilterPanel, FilterSection, FilterSelect } from '../../components/ui/FilterPanel';
+import { SearchInput } from '../../components/ui/ListSearchFilters';
 import { api } from '../../lib/api';
 
 type WorkEvent = { id: string; action: string; userName: string; email: string; role?: string; createdAt: string; ipAddress?: string };
@@ -87,7 +87,6 @@ export default function ActivityLogs() {
         title="ACTIVITY LOGS"
         subtitle="Review system activity performed by all WeLinc users."
         subtitleClassName="mt-1 text-sm text-slate-600"
-        action={<DateRangeFilter from={from} to={to} onFromChange={setFrom} onToChange={setTo} />}
       />
 
       <div className="!mt-0 border border-b-0 border-slate-200 bg-white p-4">
@@ -100,8 +99,14 @@ export default function ActivityLogs() {
                 Clear filters
               </button>
             )}
-            <StatusFilter options={roleOptions} value={role || ALL} onChange={value => setRole(fromChoice(value))} allValue={ALL} allLabel="All Roles" ariaLabel="Filter by role" />
-            <StatusFilter options={actionOptions} value={action || ALL} onChange={value => setAction(fromChoice(value))} allValue={ALL} allLabel="All Actions" ariaLabel="Filter by action" className="sm:w-[216px]" />
+            <FilterPanel
+              activeCount={[role, action, from || to].filter(Boolean).length}
+              onClear={() => { setRole(''); setAction(''); setFrom(''); setTo(''); }}
+            >
+              <FilterSelect label="Role" options={roleOptions} value={role || ALL} onChange={value => setRole(fromChoice(value))} allValue={ALL} allLabel="All Roles" />
+              <FilterSelect label="Action" options={actionOptions} value={action || ALL} onChange={value => setAction(fromChoice(value))} allValue={ALL} allLabel="All Actions" />
+              <FilterSection title="Date Range"><FilterDateRange from={from} to={to} onFromChange={setFrom} onToChange={setTo} /></FilterSection>
+            </FilterPanel>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { StatusFilter } from '../../components/ui/ListSearchFilters';
+import { FilterChoice, FilterDateRange, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from '../../lib/toast';
 import { api } from '../../lib/api';
@@ -6,7 +6,6 @@ import PageHeader from '../../components/pageheader/Pageheader';
 import TablePagination from '../../components/ui/TablePagination';
 import { AlarmClock, CheckCheck, ClipboardCheck, Clock3, Coins, Eye, FileCheck2, History, Search, ShieldAlert, UserRoundMinus, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import ApprovalPanel from '../../components/approvals/ApprovalPanel';
 import ApprovalDetailsModal from '../../components/approvals/ApprovalDetailsModal';
 import ApprovalStatusBadge from '../../components/approvals/ApprovalStatusBadge';
@@ -235,8 +234,7 @@ export default function Approvals() {
   };
 
   return <div className="space-y-5">
-    <PageHeader icon={ClipboardCheck} title="APPROVALS" subtitle="Review and take action on pending requests" subtitleClassName="mt-1 text-sm text-slate-500"
-      action={<DateRangeFilter from={dateFrom} to={dateTo} onFromChange={value => { setDateFrom(value); setPage(1); }} onToChange={value => { setDateTo(value); setPage(1); }} onClear={() => { setDateFrom(''); setDateTo(''); setPage(1); }} />} />
+    <PageHeader icon={ClipboardCheck} title="APPROVALS" subtitle="Review and take action on pending requests" subtitleClassName="mt-1 text-sm text-slate-500" />
     {/* PageHeader leaves 32px under its line; pull the tabs up so every gap on the page is 20px. */}
     <div role="tablist" aria-label="Approvals" className="!-mt-3 inline-flex rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
       {tab('waiting', 'Needs action')}
@@ -260,16 +258,23 @@ export default function Approvals() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {overdueOnly && <button type="button" onClick={() => showCard('all')} aria-label="Show all requests that need action" className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-sm font-medium text-red-700"><AlarmClock size={15} aria-hidden="true" />Overdue only<X size={14} aria-hidden="true" /></button>}
-            {view === 'history' && <StatusFilter options={DECISION_OPTIONS} value={decision} onChange={value => { setDecision(value); setPage(1); }} allValue="" allLabel="All Decisions" ariaLabel="Filter by decision" />}
-            <StatusFilter options={APPROVAL_FILTER_OPTIONS} value={filter} onChange={chooseFilter} allValue="all" allLabel="All Requests" ariaLabel="Filter approvals" />
-            {filter === 'booking' && <StatusFilter
-              options={[{ value: '', label: 'All' }, { value: 'reschedule', label: 'Reschedule' }, { value: 'cancel', label: 'Cancellation' }]}
-              value={subtype}
-              onChange={value => { setSubtype(value); setPage(1); }}
-              allValue=""
-              allLabel="All Booking Requests"
-              ariaLabel="Filter booking requests"
-            />}
+            <FilterPanel
+              activeCount={[filter !== 'all', view === 'history' && decision !== '', filter === 'booking' && subtype !== '', Boolean(dateFrom || dateTo)].filter(Boolean).length}
+              onClear={() => { chooseFilter('all'); setDecision(''); setSubtype(''); setDateFrom(''); setDateTo(''); setPage(1); }}
+            >
+              <FilterSection title="Request type"><FilterChoice options={APPROVAL_FILTER_OPTIONS} value={filter} onChange={chooseFilter} allValue="all" ariaLabel="Filter approvals" /></FilterSection>
+              {filter === 'booking' && <FilterSection title="Booking requests">
+                <FilterChoice
+                  options={[{ value: '', label: 'All' }, { value: 'reschedule', label: 'Reschedule' }, { value: 'cancel', label: 'Cancellation' }]}
+                  value={subtype}
+                  onChange={value => { setSubtype(value); setPage(1); }}
+                  allValue=""
+                  ariaLabel="Filter booking requests"
+                />
+              </FilterSection>}
+              {view === 'history' && <FilterSection title="Decision"><FilterChoice options={DECISION_OPTIONS} value={decision} onChange={value => { setDecision(value); setPage(1); }} allValue="" ariaLabel="Filter by decision" /></FilterSection>}
+              <FilterSection title="Date Range"><FilterDateRange from={dateFrom} to={dateTo} onFromChange={value => { setDateFrom(value); setPage(1); }} onToChange={value => { setDateTo(value); setPage(1); }} /></FilterSection>
+            </FilterPanel>
           </div>
         </div>
         {error ? <div className="flex min-h-64 flex-col items-center justify-center px-5 text-center"><ShieldAlert className="mb-2 h-8 w-8 text-amber-600" /><p className="text-sm font-medium text-slate-800">Approvals could not be loaded.</p><button onClick={() => void load()} className="mt-3 rounded-lg bg-[#030848] px-4 py-2 text-sm font-medium text-white">Retry</button></div> : <div className="overflow-x-auto"><table className="w-full min-w-[860px] table-auto text-sm">

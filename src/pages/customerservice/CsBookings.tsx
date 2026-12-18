@@ -1,3 +1,4 @@
+import { FilterChoice, FilterDateRange, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
 import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
@@ -5,8 +6,6 @@ import DuplicateFlag from '../../components/shared/DuplicateFlag';
 import { useDuplicates } from '../../lib/duplicates';
 import BookingTabs, { type BookingTab } from '../../components/booking/BookingTabs';
 import BookingArchive from '../shared/BookingArchive';
-import { StatusFilter } from '../../components/ui/ListSearchFilters';
-import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { useState, useEffect, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -375,7 +374,6 @@ export default function Bookings() {
         subtitle={<>View and manage all customer <span className="font-medium text-[#d4a72c]">bookings</span></>}
         subtitleClassName="mt-1 text-sm text-slate-500"
         action={<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <DateRangeFilter from={dateFrom} to={dateTo} onFromChange={setDateFrom} onToChange={setDateTo} onClear={() => { setDateFrom(''); setDateTo(''); }} />
           <button
             onClick={() => setShowWizard(true)}
             className="flex items-center gap-2 px-5 py-2.5 bg-[#1a1f6e] text-white rounded-lg font-semibold text-sm"
@@ -412,7 +410,10 @@ export default function Bookings() {
             className="w-full pl-10 pr-4 py-2.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0a0f2e]/20 placeholder:text-slate-400"
           />
         </div>
-        <StatusFilter options={STATUS_FILTERS} value={statusFilter} onChange={handleStatusFilterClick} />
+        <FilterPanel activeCount={[statusFilter !== 'All', Boolean(dateFrom || dateTo)].filter(Boolean).length} onClear={() => { handleStatusFilterClick('All'); setDateFrom(''); setDateTo(''); }}>
+          <FilterSection title="Status"><FilterChoice options={STATUS_FILTERS} value={statusFilter} onChange={handleStatusFilterClick} ariaLabel="Filter by status" /></FilterSection>
+          <FilterSection title="Date Range"><FilterDateRange from={dateFrom} to={dateTo} onFromChange={setDateFrom} onToChange={setDateTo} /></FilterSection>
+        </FilterPanel>
       </div>
 
       {/* Table Card */}
