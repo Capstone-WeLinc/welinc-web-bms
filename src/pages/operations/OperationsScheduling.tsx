@@ -1,5 +1,5 @@
 import { apiProblem } from '../../lib/api-shapes';
-import { StatusFilter } from '../../components/ui/ListSearchFilters';
+import { FilterChoice, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
 import ModalHeader from '../../components/ui/ModalHeader';
 import ScheduleDetailsDialog from '../../components/shared/ScheduleDetailsDialog';
 import TablePagination from '../../components/ui/TablePagination';
@@ -253,7 +253,7 @@ export default function OperationsScheduling() {
             />
           </div>
           <div className="flex items-center gap-2">
-            <StatusFilter options={['All', 'Assigned', 'Unassigned'] as const} value={statusFilter} onChange={setStatusFilter} />
+            <FilterPanel activeCount={statusFilter !== 'All' ? 1 : 0} onClear={() => setStatusFilter('All')}><FilterSection title="Status"><FilterChoice options={['All', 'Assigned', 'Unassigned'] as const} value={statusFilter} onChange={setStatusFilter} ariaLabel="Filter by status" /></FilterSection></FilterPanel>
             <button
               type="button"
               onClick={() => setViewMode('list')}

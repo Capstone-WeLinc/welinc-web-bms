@@ -4,7 +4,7 @@ import DuplicateFlag from '../../components/shared/DuplicateFlag';
 import { confirmDuplicate, useDuplicates } from '../../lib/duplicates';
 import type { ApiBooking, ApiVehicle } from '../../lib/api-shapes';
 import { apiProblem } from '../../lib/api-shapes';
-import { StatusFilter } from '../../components/ui/ListSearchFilters';
+import { FilterChoice, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
 import ModalHeader from '../../components/ui/ModalHeader';
 import ScheduleDetailsDialog from '../../components/shared/ScheduleDetailsDialog';
 import TablePagination from '../../components/ui/TablePagination';
@@ -657,7 +657,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             />
           </div>
         <div className="flex gap-2 flex-wrap items-center">
-          {viewMode === 'list' && <StatusFilter options={STATUS_FILTER_OPTIONS} value={statusFilter} onChange={handleStatusFilter} />}
+          {viewMode === 'list' && <FilterPanel activeCount={statusFilter !== 'All' ? 1 : 0} onClear={() => handleStatusFilter('All')}><FilterSection title="Status"><FilterChoice options={STATUS_FILTER_OPTIONS} value={statusFilter} onChange={handleStatusFilter} ariaLabel="Filter by status" /></FilterSection></FilterPanel>}
           <button
             type="button"
             aria-pressed={viewMode === 'calendar'}

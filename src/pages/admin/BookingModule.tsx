@@ -5,7 +5,6 @@ import DuplicateFlag from '../../components/shared/DuplicateFlag';
 import { useDuplicates } from '../../lib/duplicates';
 import BookingTabs, { type BookingTab } from '../../components/booking/BookingTabs';
 import BookingArchive from '../shared/BookingArchive';
-import DateRangeFilter from '../../components/ui/DateRangeFilter';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -23,7 +22,8 @@ import { usePagedList } from '../../lib/paged-list';
 import { normalizeBookingStatus, formatBookingAmount } from '../../lib/booking';
 import { subscribeToBookingStatusUpdates } from '../../lib/booking-sync';
 import WelincReviewPanel from '../../components/booking/WelincReviewPanel';
-import { SearchInput, StatusFilter } from '../../components/ui/ListSearchFilters';
+import { FilterChoice, FilterDateRange, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
+import { SearchInput } from '../../components/ui/ListSearchFilters';
 
 type BookingFilter = BookingStatus | 'All';
 
@@ -157,9 +157,6 @@ export default function Bookings() {
         title="BOOKING"
         subtitle={<>View and manage all customer <span className="font-medium text-[#d4a72c]">bookings</span></>}
         subtitleClassName="mt-1 text-sm text-slate-500"
-        action={<div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <DateRangeFilter from={dateFrom} to={dateTo} onFromChange={setDateFrom} onToChange={setDateTo} onClear={() => { setDateFrom(''); setDateTo(''); }} />
-        </div>}
       />
 
       <BookingTabs activeTab={activeTab} onChange={changeTab} />
@@ -184,7 +181,10 @@ export default function Bookings() {
       {/* Search + Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3 border border-b-0 border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
         <SearchInput value={search} onChange={setSearch} placeholder="Search booking no. or client..." />
-        <StatusFilter options={STATUS_FILTER_OPTIONS} value={statusFilter} onChange={handleStatusFilterClick} />
+        <FilterPanel activeCount={[statusFilter !== 'All', Boolean(dateFrom || dateTo)].filter(Boolean).length} onClear={() => { handleStatusFilterClick('All'); setDateFrom(''); setDateTo(''); }}>
+          <FilterSection title="Status"><FilterChoice options={STATUS_FILTER_OPTIONS} value={statusFilter} onChange={handleStatusFilterClick} ariaLabel="Filter by status" /></FilterSection>
+          <FilterSection title="Date Range"><FilterDateRange from={dateFrom} to={dateTo} onFromChange={setDateFrom} onToChange={setDateTo} /></FilterSection>
+        </FilterPanel>
       </div>
 
       {/* Table Card */}

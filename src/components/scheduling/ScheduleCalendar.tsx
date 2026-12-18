@@ -222,7 +222,6 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <button type="button" onClick={() => moveTo(today)} className={`${controlClass} border-slate-300 bg-white hover:bg-slate-50`}>Today</button>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button type="button" aria-label={`Previous ${view}`} onClick={() => moveTo(shiftPeriod(view, anchor, -1))} className={arrowClass}><ChevronLeft size={18} aria-hidden="true" /></button>
