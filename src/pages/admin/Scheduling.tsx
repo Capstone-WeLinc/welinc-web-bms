@@ -10,6 +10,7 @@ import ScheduleDetailsDialog from '../../components/shared/ScheduleDetailsDialog
 import TablePagination from '../../components/ui/TablePagination';
 import PageHeader from '../../components/pageheader/Pageheader';
 import MaintenanceReviews from '../../components/scheduling/MaintenanceReviews';
+import { crewShown } from '../../lib/crew-shown';
 import TripEligibilityNotice from '../../components/scheduling/TripEligibilityNotice';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -95,8 +96,8 @@ const DISPATCH_TIME_OPTIONS: DispatchTimeOption[] = Array.from({ length: 96 }, (
 
 const SINGLE_ACTION_CLASS = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30';
 
-type ScheduleStatusFilter = 'All' | 'Assigned' | 'Unassigned' | 'Needs reschedule';
-const STATUS_FILTER_OPTIONS = ['All', 'Assigned', 'Unassigned', 'Needs reschedule'] as const;
+type ScheduleStatusFilter = 'All' | 'Assigned' | 'In Transit' | 'Unassigned' | 'Needs reschedule';
+const STATUS_FILTER_OPTIONS = ['All', 'Assigned', 'In Transit', 'Unassigned', 'Needs reschedule'] as const;
 
 function mapBookingToSchedule(booking: Booking): ScheduleEntry {
   const bookingData = booking as ApiBooking;
@@ -181,6 +182,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const [garages, setGarages] = useState<string[]>(GARAGES);
   const [assignmentTouched, setAssignmentTouched] = useState<Record<string, boolean>>({});
   const [resourceTiming, setResourceTiming] = useState<ResourceTiming | null>(null);
+  // Spec bms/0050: which trucks the vehicle list shows; In Transit trucks are listed but cannot be picked
   const [timingCheckFailed, setTimingCheckFailed] = useState(false);
   const [travelConfirmed, setTravelConfirmed] = useState(false);
   const crewRequest = useRef(0);
@@ -211,13 +213,16 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   }, []);
 
 
+  // A booking is In Transit while its driver's started trip is open: the same rule as the Vehicle Availability page.
+  const inTransitBookingIds = new Set(vehicles.map(v => v.inTransitBookingUuid).filter((id): id is string => Boolean(id)));
   const filtered = schedules.filter(s => {
     const matchSearch = s.client.toLowerCase().includes(search.toLowerCase()) ||
       (s.bookingNo ?? '').toLowerCase().includes(search.toLowerCase());
     const matchStatus = statusFilter === 'All' ? true
+      : statusFilter === 'In Transit' ? inTransitBookingIds.has(s.id)
       : statusFilter === 'Needs reschedule' ? needsReschedule(s)
         // A past assigned booking keeps its Assigned badge; flagged ones are only under Needs reschedule.
-        : s.status === statusFilter && !needsReschedule(s);
+        : s.status === statusFilter && !needsReschedule(s) && !inTransitBookingIds.has(s.id);
     return matchSearch && matchStatus;
   });
 
@@ -404,6 +409,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
         color: vehicle.color || 'White',
         fuel: vehicle.fuel || 'Diesel',
         status: mapVehicleStatus(vehicle.status),
+        isInTransit: Boolean((vehicle as { isInTransit?: boolean }).isInTransit),
+        inTransitBookingUuid: (vehicle as { inTransitBookingUuid?: string | null }).inTransitBookingUuid ?? null,
         requiredHelpers: vehicle.requiredHelpers || 1,
         mileage: vehicle.mileage || 0,
         lastMaintenance: vehicle.lastMaintenance || '',
@@ -484,7 +491,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   function getAvailableVehicles() {
     if (!assignTarget) return [];
     if (replaceMode) return replacementTrucks(assignTarget, vehicles, schedules);
-    return vehicles.filter(v => v.status === 'Available');
+    // A truck on a started trip is In Transit and not offered.
+    return vehicles.filter(v => v.status === 'Available' && !v.isInTransit);
   }
 
 
@@ -941,8 +949,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                             const brandModel = [vehicle.brand, vehicle.model].filter(Boolean).join(' ');
                             const capacity = Number(vehicle.capacity) > 0 ? `, ${vehicle.capacity}` : '';
                             return (
-                              <SelectItem key={vehicle.id} value={vehicle.id} disabled={resourceTiming?.vehicles[vehicle.id]?.status === 'blocked' && vehicle.id !== selectedVehicle}>
-                                <span className="font-medium">{vehicle.plate}</span> <span>&middot;</span> {brandModel || 'Model not recorded'} ({vehicle.type}{capacity}){timingNote(resourceTiming?.vehicles[vehicle.id])}
+                              <SelectItem key={vehicle.id} value={vehicle.id} disabled={(vehicle.isInTransit || resourceTiming?.vehicles[vehicle.id]?.status === 'blocked') && vehicle.id !== selectedVehicle}>
+                                <span className="font-medium">{vehicle.plate}</span> <span>&middot;</span> {brandModel || 'Model not recorded'} ({vehicle.type}{capacity}){vehicle.isInTransit ? ' · In Transit' : ''}{timingNote(resourceTiming?.vehicles[vehicle.id])}
                               </SelectItem>
                             );
                           })}
@@ -963,13 +971,13 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                           {availableDrivers.map(driver => {
                             const id = driver.id ?? '';
                             const timing = resourceTiming?.drivers[id];
-                            const reason = driver.availabilityReason || (driver.status && driver.status !== 'Available' ? driver.status : '');
+                            const shown = crewShown(driver, timing);
                             return (
                             <SelectItem key={id || driver.fullName} value={id} disabled={
                               (isCrewUnavailable(driver.status) && id !== selectedDriver)
                               || (timing?.status === 'blocked' && id !== selectedDriver)
                             }>
-                              {driver.fullName ?? 'Unknown'}{reason ? ` · ${driver.status}: ${reason}` : ''}{timingNote(timing)}
+                              {driver.fullName ?? 'Unknown'}{shown.reason ? ` · ${shown.status}: ${shown.reason}` : shown.status && shown.status !== 'Available' ? ` · ${shown.status}` : ''}{timingNote(timing)}
                             </SelectItem>
                           );})}
                         </SelectContent>
@@ -991,13 +999,13 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                               <SelectContent>
                                 {availableHelpers.filter(helper => !selectedHelpers.includes(helper.id) || selectedHelpers[index] === helper.id).map(helper => {
                                   const timing = resourceTiming?.helpers[helper.id];
-                                  const reason = helper.availabilityReason || (helper.status && helper.status !== 'Available' ? helper.status : '');
+                                  const shown = crewShown(helper, timing);
                                   return (
                                     <SelectItem key={helper.id} value={helper.id} disabled={
                                       (isCrewUnavailable(helper.status) && selectedHelpers[index] !== helper.id)
                                       || (timing?.status === 'blocked' && selectedHelpers[index] !== helper.id)
                                     }>
-                                      {helper.fullName}{reason ? ` · ${helper.status}: ${reason}` : ''}{timingNote(timing)}
+                                      {helper.fullName}{shown.reason ? ` · ${shown.status}: ${shown.reason}` : shown.status && shown.status !== 'Available' ? ` · ${shown.status}` : ''}{timingNote(timing)}
                                     </SelectItem>
                                   );
                                 })}
