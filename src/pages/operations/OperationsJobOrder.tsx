@@ -27,6 +27,7 @@ import { useApp } from '../../contexts/AppContext';
 import { buildJobOrderPdf, deduplicateAddress, formatJobOrderDate, formatJobOrderTime, loadJobOrderLogo } from '../../lib/documents/jobOrderDocument';
 import { api } from '../../lib/api';
 import { PreTripInspectionReview } from '../../components/operations/PreTripInspectionReview';
+import { PostTripVehicleHold } from '../../components/operations/PostTripVehicleHold';
 import { formatPhoneLocal } from '../../lib/phone';
 import { withPostService } from '../../lib/job-order';
 import { usePagedList } from '../../lib/paged-list';
@@ -635,6 +636,7 @@ export default function OperationsJobOrder() {
                       }}
                     />
                   ) : null}
+                  {booking?.id ? <PostTripVehicleHold bookingUuid={booking.id} vehicleLabel={details.vehiclePlate} /> : null}
                 </div>
               </div>
             );
