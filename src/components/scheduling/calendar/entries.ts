@@ -5,7 +5,7 @@ export type StatusKey = 'assigned' | 'intransit' | 'unassigned' | 'reschedule';
 
 export const STATUSES: Array<{ key: StatusKey; label: string; dot: string; chip: string; badge: string; text: string }> = [
   { key: 'assigned', label: 'Assigned', dot: 'bg-emerald-500', chip: 'border-emerald-500 bg-emerald-50', badge: 'bg-emerald-100 text-emerald-800', text: 'text-emerald-700' },
-  { key: 'intransit', label: 'In Transit', dot: 'bg-blue-500', chip: 'border-blue-500 bg-blue-50', badge: 'bg-blue-100 text-blue-800', text: 'text-blue-700' },
+  { key: 'intransit', label: 'In Transit', dot: 'bg-slate-400', chip: 'border-slate-400 bg-slate-50', badge: 'bg-slate-100 text-slate-700', text: 'text-slate-600' },
   { key: 'unassigned', label: 'Unassigned', dot: 'bg-amber-500', chip: 'border-amber-500 bg-amber-50', badge: 'bg-amber-100 text-amber-800', text: 'text-amber-700' },
   { key: 'reschedule', label: 'Needs reschedule', dot: 'bg-red-500', chip: 'border-red-500 bg-red-50', badge: 'bg-red-100 text-red-800', text: 'text-red-700' },
 ];

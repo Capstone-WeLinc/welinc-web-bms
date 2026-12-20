@@ -27,7 +27,7 @@ const STATUS_TONE: Record<string, Tone> = {
   // Job order and payment
   'Pending': 'yellow', 'Distributed': 'green', 'Paid': 'green', 'Partial': 'yellow',
   // Fleet and crew
-  'Available': 'green', 'In Transit': 'blue', 'On Duty': 'blue', 'Off Duty': 'grey',
+  'Available': 'green', 'In Transit': 'grey', 'On Duty': 'blue', 'Off Duty': 'grey',
   'Under Maintenance': 'yellow', 'Under Repair': 'red', 'On Leave': 'paused', 'Deactivated': 'grey',
   // Schedule
   'Unassigned': 'grey', 'In Progress': 'blue',
