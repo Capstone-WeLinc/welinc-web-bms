@@ -18,7 +18,7 @@ import { FRESH_FLEET, availabilityPageUrl, filterOptions, fleetUpdatedLabel, rea
 
 type ActiveTab = 'vehicles' | 'drivers' | 'helpers';
 
-type DisplayVehicleStatus = 'Available' | 'Assigned' | 'Under Maintenance' | 'Under Repair' | 'Unavailable';
+type DisplayVehicleStatus = 'Available' | 'Assigned' | 'In Transit' | 'Under Maintenance' | 'Under Repair' | 'Unavailable';
 
 type VehicleCrewMember = { id: string; name: string };
 type VehicleAvailabilityRecord = Vehicle & {
@@ -45,7 +45,7 @@ type VehicleAvailabilityRecord = Vehicle & {
   statusDetails?: { reason?: string | null; since?: string | null; expectedBack?: string | null; remarks?: string | null } | null;
 };
 
-const VEHICLE_FILTERS: Array<DisplayVehicleStatus | 'All'> = ['All', 'Available', 'Assigned', 'Under Maintenance', 'Under Repair', 'Unavailable'];
+const VEHICLE_FILTERS: Array<DisplayVehicleStatus | 'All'> = ['All', 'Available', 'Assigned', 'In Transit', 'Under Maintenance', 'Under Repair', 'Unavailable'];
 const DRIVER_FILTERS: Array<CrewStatus | 'All'> = ['All', 'Available', 'Unavailable', 'On Duty', 'On Leave'];
 const HELPER_FILTERS: Array<CrewStatus | 'All'> = ['All', 'Available', 'Unavailable', 'On Duty', 'On Leave'];
 
@@ -102,6 +102,7 @@ function normalizeVehicle(vehicle: Partial<Omit<VehicleAvailabilityRecord, 'stat
     nextMaintenance: vehicle.nextMaintenance || '',
     driverId: vehicle.driverId || null,
     isAssigned: Boolean(vehicle.isAssigned),
+    isInTransit: Boolean(vehicle.isInTransit),
     garage: vehicle.garage || '',
     truckTypeId: vehicle.truckTypeId || vehicle.type || '',
     dimensions: vehicle.dimensions || '',
@@ -165,7 +166,7 @@ function getDisplayVehicleStatus(vehicle: VehicleAvailabilityRecord): DisplayVeh
   const backendStatus = vehicle.status;
   if (backendStatus === 'Under Maintenance') return 'Under Maintenance';
   if (backendStatus === 'Under Repair') return 'Under Repair';
-  if (backendStatus === 'In Transit') return 'Assigned';
+  if (backendStatus === 'In Transit' || vehicle.isInTransit) return 'In Transit';
   if (backendStatus === 'Available') return vehicle.isAssigned ? 'Assigned' : 'Available';
   return 'Available';
 }
@@ -547,6 +548,7 @@ const STATUS_PILL: Record<DisplayVehicleStatus | CrewStatus, string> = {
   Available: 'border-emerald-300 bg-emerald-50 text-emerald-700',
   Unavailable: 'border-rose-300 bg-rose-50 text-rose-700',
   Assigned: 'border-sky-300 bg-sky-50 text-sky-700',
+  'In Transit': 'border-blue-400 bg-blue-100 text-blue-800',
   'On Duty': 'border-sky-300 bg-sky-50 text-sky-700',
   'Under Maintenance': 'border-amber-300 bg-amber-50 text-amber-700',
   'Under Repair': 'border-rose-300 bg-rose-50 text-rose-700',
@@ -631,7 +633,7 @@ function VehicleGrid({
         const VehicleIcon = /van|l300/i.test(vehicle.truckTypeId || vehicle.type || '') ? BusFront : Truck;
         const capacity = vehicle.capacityKg != null ? `${vehicle.capacityKg.toLocaleString()} kg` : vehicle.capacity || '';
         const model = fullVehicleModel(vehicle);
-        const crew = status === 'Assigned' ? [vehicle.driver?.name, ...(vehicle.helpers ?? []).map(helper => helper.name)].filter(Boolean).join(', ') : '';
+        const crew = status === 'Assigned' || status === 'In Transit' ? [vehicle.driver?.name, ...(vehicle.helpers ?? []).map(helper => helper.name)].filter(Boolean).join(', ') : '';
         const type = vehicle.truckTypeId || vehicle.type;
         return (
           <AvailabilityCard
@@ -856,7 +858,7 @@ function VehicleDetails({
             </Tabs.Content>
 
             <Tabs.Content value="repair" forceMount className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 data-[state=inactive]:hidden">
-              {status === 'Assigned' ? <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
+              {status === 'Assigned' || status === 'In Transit' ? <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
                 <VehicleModalSectionTitle>Current assignment</VehicleModalSectionTitle>
                 {details.currentAssignment ? <>
                   <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">

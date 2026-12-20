@@ -168,6 +168,9 @@ export interface Vehicle {
   nextMaintenance: string;
   driverId: string | null;
   isAssigned?: boolean;
+  /** Its driver has started the trip in the mobile app (spec bms/0050). */
+  isInTransit?: boolean;
+  inTransitBookingUuid?: string | null;
   garage?: string;
 }
 
