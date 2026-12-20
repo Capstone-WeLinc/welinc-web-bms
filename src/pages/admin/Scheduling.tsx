@@ -809,7 +809,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
         {/* ── Calendar View ── */}
         {viewMode === 'calendar' && (
           <ScheduleCalendar
-            schedules={schedules}
+            schedules={schedules.map(s => inTransitBookingIds.has(s.id) ? { ...s, inTransit: true } : s)}
             year={calYear}
             month={calMonth}
             onMonthChange={(year, month) => { setCalYear(year); setCalMonth(month); }}

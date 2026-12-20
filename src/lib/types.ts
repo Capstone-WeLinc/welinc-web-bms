@@ -243,6 +243,8 @@ export interface PostService {
 
 export interface ScheduleEntry {
   id: string;
+  /** The driver started the trip and it is not finished (spec bms/0050 AC-21). Set for the calendar. */
+  inTransit?: boolean;
   bookingId: string;
   bookingNo?: string;
   bookingStatus: BookingStatus;

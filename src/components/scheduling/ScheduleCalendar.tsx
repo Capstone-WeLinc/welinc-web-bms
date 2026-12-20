@@ -184,7 +184,7 @@ export default function ScheduleCalendar({ schedules, year, month, onMonthChange
     byDate.set(key, [...(byDate.get(key) ?? []), entry]);
   });
   const monthDays = new Set(periodKeys('month', anchor));
-  const counts: Record<StatusKey, number> = { assigned: 0, unassigned: 0, reschedule: 0 };
+  const counts: Record<StatusKey, number> = { assigned: 0, intransit: 0, unassigned: 0, reschedule: 0 };
   matched.filter(entry => monthDays.has(toDateKey(entry.date))).forEach(entry => { counts[statusKey(entry)] += 1; });
 
   const open = schedules.find(entry => entry.id === openId) ?? null;
