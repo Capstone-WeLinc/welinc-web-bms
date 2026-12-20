@@ -742,7 +742,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                         {s.deliveryType ? <DeliveryTypeBadge type={s.deliveryType} /> : <span className="text-sm text-slate-500">-</span>}
                       </td>
                       <td className="px-3 py-2 align-middle">
-                        <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} flagged={s.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[s.id]} />
+                        <ScheduleStatusBadge status={s.status} date={s.date} time={s.pickupTime || s.time} flagged={s.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[s.id]} inTransit={inTransitBookingIds.has(s.id)} />
                         <RepairFlag trip={repairs[s.id]} />
                         <DuplicateFlag bookingId={s.id} others={duplicates[s.id]} />
                         {conflicts.length > 0 && (
@@ -1071,7 +1071,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       <ScheduleDetailsDialog
         schedule={viewTarget}
         onClose={() => setViewTarget(null)}
-        statusBadge={viewTarget && <ScheduleStatusBadge status={viewTarget.status} date={viewTarget.date} time={viewTarget.pickupTime || viewTarget.time} flagged={viewTarget.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[viewTarget.id]} />}
+        statusBadge={viewTarget && <ScheduleStatusBadge status={viewTarget.status} date={viewTarget.date} time={viewTarget.pickupTime || viewTarget.time} flagged={viewTarget.bookingStatus === 'Needs Reschedule'} truckReason={truckReasons[viewTarget.id]} inTransit={inTransitBookingIds.has(viewTarget.id)} />}
         showDecorativeIcons={false}
         vehicle={vehicles.find(v => v.id === viewTarget?.vehicleId)?.plate}
         vehicleModel={(() => { const vehicle = vehicles.find(v => v.id === viewTarget?.vehicleId); return vehicle ? [vehicle.brand, vehicle.model].filter(Boolean).join(' ') : undefined; })()}

@@ -160,7 +160,7 @@ function getInitials(name: string) {
     .join('');
 }
 
-// "Assigned" means booked today. A truck is free on every other date, even with a regular driver.
+// "Assigned" means an open booking with its crew from today onward (spec bms/0086).
 function getDisplayVehicleStatus(vehicle: VehicleAvailabilityRecord): DisplayVehicleStatus {
   if (vehicle.numberCoding) return 'Unavailable';
   const backendStatus = vehicle.status;
@@ -548,7 +548,7 @@ const STATUS_PILL: Record<DisplayVehicleStatus | CrewStatus, string> = {
   Available: 'border-emerald-300 bg-emerald-50 text-emerald-700',
   Unavailable: 'border-rose-300 bg-rose-50 text-rose-700',
   Assigned: 'border-sky-300 bg-sky-50 text-sky-700',
-  'In Transit': 'border-blue-400 bg-blue-100 text-blue-800',
+  'In Transit': 'border-slate-400 bg-slate-100 text-slate-700',
   'On Duty': 'border-sky-300 bg-sky-50 text-sky-700',
   'Under Maintenance': 'border-amber-300 bg-amber-50 text-amber-700',
   'Under Repair': 'border-rose-300 bg-rose-50 text-rose-700',
