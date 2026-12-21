@@ -2,6 +2,7 @@ import { RepairFlag } from '../../components/shared/Repairs';
 import { useAffectedRepairs } from '../../lib/repairs';
 import DuplicateFlag from '../../components/shared/DuplicateFlag';
 import { confirmDuplicate, useDuplicates } from '../../lib/duplicates';
+import { truckInGarage } from '../../lib/garage-match';
 import type { ApiBooking, ApiVehicle } from '../../lib/api-shapes';
 import { apiProblem } from '../../lib/api-shapes';
 import { FilterChoice, FilterPanel, FilterSection } from '../../components/ui/FilterPanel';
@@ -25,6 +26,7 @@ import KPICard from '../../components/shared/KpiCard';
 import { Dialog, DialogContent } from '../../components/ui/Dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select';
 import { Label } from '../../components/ui/Label';
+import { Checkbox } from '../../components/ui/Checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/Dropdown';
 import { useVmmsImpactMap } from '../../lib/vmms-impacts';
 import ScheduleCalendar, { DeliveryTypeBadge, formatScheduleAddress, needsReschedule, rescheduleReason, ScheduleStatusBadge, toDateKey, type MaintenanceBlock, type ScheduleCrew } from '../../components/scheduling/ScheduleCalendar';
@@ -64,7 +66,7 @@ function replacementTrucks(entry: ScheduleEntry, vehicles: Vehicle[], schedules:
     .map(other => other.vehicleId));
   return vehicles.filter(v => {
     const own = norm(v.truckTypeId || v.type);
-    return v.status === 'Available' && v.id !== entry.vehicleId && !booked.has(v.id)
+    return v.status === 'Available' && truckInGarage(v.garage, entry.garage) && v.id !== entry.vehicleId && !booked.has(v.id)
       && (v.requiredHelpers ?? 0) <= (entry.helperIds?.length ?? 0)
       && wanted.some(type => own === type || CATEGORY_TRUCK_TYPES[own]?.includes(type));
   });
@@ -178,6 +180,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const [selectedHelpers, setSelectedHelpers] = useState<string[]>([]);
   const [helperSlotCount, setHelperSlotCount] = useState(1);
   const [selectedGarage, setSelectedGarage] = useState('');
+  // Spec bms/0088: lets Operations knowingly use a truck from another garage.
+  const [showOtherGarages, setShowOtherGarages] = useState(false);
   const [selectedDeliveryType, setSelectedDeliveryType] = useState<'Inhouse' | 'Subcon' | ''>('');
   const [garages, setGarages] = useState<string[]>(GARAGES);
   const [assignmentTouched, setAssignmentTouched] = useState<Record<string, boolean>>({});
@@ -348,6 +352,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
     setSelectedHelpers(entry.helperIds || []);
     setHelperSlotCount(Math.max(1, entry.helperIds?.length ?? 0));
     setSelectedGarage(entry.garage || '');
+    setShowOtherGarages(Boolean(entry.vehicleId) && !truckInGarage(vehicles.find(v => v.id === entry.vehicleId)?.garage, entry.garage));
     setSelectedDeliveryType(entry.deliveryType || '');
     setAssignmentTouched({});
   }
@@ -478,6 +483,28 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const isSubcon = selectedDeliveryType === 'Subcon';
   const resourcesComplete = isSubcon || Boolean(selectedGarage && selectedVehicle && selectedDriver);
 
+  /** A truck of another garage can't stay chosen once the garage changes. */
+  function handleGarageChange(garage: string) {
+    setSelectedGarage(garage);
+    const chosen = vehicles.find(v => v.id === selectedVehicle);
+    if (chosen && !showOtherGarages && !truckInGarage(chosen.garage, garage)) {
+      setSelectedVehicle('');
+      setSelectedHelpers([]);
+      setHelperSlotCount(1);
+    }
+  }
+
+  /** Turning "other garages" off drops a chosen truck that belongs to another garage. */
+  function handleBorrowChange(show: boolean) {
+    setShowOtherGarages(show);
+    const chosen = vehicles.find(v => v.id === selectedVehicle);
+    if (!show && chosen && !truckInGarage(chosen.garage, selectedGarage)) {
+      setSelectedVehicle('');
+      setSelectedHelpers([]);
+      setHelperSlotCount(1);
+    }
+  }
+
   function handleDeliveryTypeChange(value: 'Inhouse' | 'Subcon' | '') {
     setSelectedDeliveryType(value);
     if (value !== 'Subcon') return;
@@ -492,7 +519,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
     if (!assignTarget) return [];
     if (replaceMode) return replacementTrucks(assignTarget, vehicles, schedules);
     // A truck on a started trip is In Transit and not offered.
-    return vehicles.filter(v => v.status === 'Available' && !v.isInTransit);
+    // Spec bms/0088: only trucks of the chosen garage; a truck with no garage in VMMMS stays in every list.
+    return vehicles.filter(v => v.status === 'Available' && !v.isInTransit && (showOtherGarages || truckInGarage(v.garage, selectedGarage)));
   }
 
 
@@ -580,6 +608,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
         deliveryType: selectedDeliveryType || undefined,
         // Subcon sends no garage, vehicle or driver; the backend stores them as empty.
         ...(!isSubcon && { garage: selectedGarage, vehicleId: selectedVehicle, driverId: selectedDriver }),
+        // Sent only when the chosen truck belongs to another garage, so the server knows it is on purpose.
+        ...(!isSubcon && showOtherGarages && !truckInGarage(vehicles.find(v => v.id === selectedVehicle)?.garage, selectedGarage) && { borrowFromOtherGarage: true }),
       };
       payload.helperIds = helpers;
       payload.travelConfirmed = travelConfirmed;
@@ -925,7 +955,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                   <div className="grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2">
                     <div>
                       <Label className="mb-1.5 block text-[13px] font-medium text-slate-700">Garage (vehicle location) <span className="text-red-600">*</span></Label>
-                      <Select disabled={isSubcon || replaceMode} value={selectedGarage} onValueChange={setSelectedGarage}>
+                      <Select disabled={isSubcon || replaceMode} value={selectedGarage} onValueChange={handleGarageChange}>
                         <SelectTrigger onBlur={() => touchAssignmentField('garage')} aria-required="true" aria-invalid={assignmentFieldError('garage', selectedGarage)} className={`h-[42px] justify-start rounded-lg border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 shadow-none focus:border-[#1a1f6e] focus:ring-2 focus:ring-[#1a1f6e]/20 [&>span]:flex-1 [&>span]:text-left [&>svg:last-child]:ml-auto ${assignmentFieldError('garage', selectedGarage) ? 'border-red-500 focus:border-red-500 focus:ring-red-500/20' : ''}`}>
                           <Warehouse className="mr-2 h-[18px] w-[18px] shrink-0 text-slate-500" aria-hidden="true" /><SelectValue placeholder={isSubcon ? 'Not needed for Subcon' : 'Select or type a garage'} />
                         </SelectTrigger>
@@ -950,13 +980,17 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
                             const capacity = Number(vehicle.capacity) > 0 ? `, ${vehicle.capacity}` : '';
                             return (
                               <SelectItem key={vehicle.id} value={vehicle.id} disabled={(vehicle.isInTransit || resourceTiming?.vehicles[vehicle.id]?.status === 'blocked') && vehicle.id !== selectedVehicle}>
-                                <span className="font-medium">{vehicle.plate}</span> <span>&middot;</span> {brandModel || 'Model not recorded'} ({vehicle.type}{capacity}){vehicle.isInTransit ? ' · In Transit' : ''}{timingNote(resourceTiming?.vehicles[vehicle.id])}
+                                <span className="font-medium">{vehicle.plate}</span> <span>&middot;</span> {brandModel || 'Model not recorded'} ({vehicle.type}{capacity}){showOtherGarages && vehicle.garage && !truckInGarage(vehicle.garage, selectedGarage) ? ` · ${vehicle.garage}` : ''}{vehicle.isInTransit ? ' · In Transit' : ''}{timingNote(resourceTiming?.vehicles[vehicle.id])}
                               </SelectItem>
                             );
                           })}
                         </SelectContent>
                       </Select>
                       {assignmentFieldError('vehicle', selectedVehicle) && <p className="mt-1 text-sm font-medium text-red-600">Vehicle is required.</p>}
+                      {!isSubcon && !replaceMode && <label className="mt-1.5 flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-600">
+                        <Checkbox checked={showOtherGarages} onCheckedChange={value => handleBorrowChange(value === true)} disabled={crewLocked} />
+                        Show trucks from other garages
+                      </label>}
                       {currentVehicle && <p className="mt-1.5 text-sm text-slate-600">Required helpers: {currentVehicle.requiredHelpers}</p>}
                     </div>
 
