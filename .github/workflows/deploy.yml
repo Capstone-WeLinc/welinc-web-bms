@@ -1,6 +1,6 @@
 name: Deploy
 
-# Staging deploy for a VMMS or BMS web app (docs/integration/hosting.md, "Deploying").
+# Staging deploy for a VMMMS or BMS web app (docs/integration/hosting.md, "Deploying").
 # Copy this file to .github/workflows/deploy.yml. It runs after your CI workflow (named "CI")
 # passes on a push to development, builds that exact commit with staging's addresses and uploads
 # dist/ to your Static Web App.

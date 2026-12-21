@@ -1,4 +1,4 @@
-// Spec bms/0077, as VMMS does it: desktop pop-ups are a choice of this browser, not of the account.
+// Spec bms/0077, as VMMMS does it: desktop pop-ups are a choice of this browser, not of the account.
 export type DesktopNotificationState = 'unsupported' | 'denied' | 'off' | 'on';
 
 const STORAGE_KEY = 'bms.desktopNotifications';

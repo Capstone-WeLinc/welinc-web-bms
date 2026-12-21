@@ -46,7 +46,7 @@ function canReplaceTruck(entry: ScheduleEntry) {
     && !entry.rescheduleApprovalRequired && toDateKey(entry.date) >= today;
 }
 
-/** Spec bms/0056: booked types a truck with only a VMMS size category can carry. Dispatch applies the same rule. */
+/** Spec bms/0056: booked types a truck with only a VMMMS size category can carry. Dispatch applies the same rule. */
 const CATEGORY_TRUCK_TYPES: Record<string, string[]> = {
   'medium duty': ['6w 14ft. with lifter'],
   'light duty': ['10ft. closed van', '4w l300 fb van'],
@@ -232,7 +232,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   // Spec bms/0060: the exact cause (under repair, under maintenance, retired) of each flagged booking.
   const { impacts } = useVmmsImpactMap(schedules.filter(s => s.bookingStatus === 'Needs Reschedule').map(s => s.id).slice(0, 500));
   const truckReasons = Object.fromEntries(Object.values(impacts).map(impact => [impact.bookingUuid, impact.reason]));
-  // Spec bms/0072: confirmed VMMS maintenance, shown on the calendar
+  // Spec bms/0072: confirmed VMMMS maintenance, shown on the calendar
   const [maintenanceBlocks, setMaintenanceBlocks] = useState<MaintenanceBlock[]>([]);
   const loadMaintenanceBlocks = useCallback(() => {
     api.get<{ items: MaintenanceBlock[] }>('/scheduling/maintenance-blocks')

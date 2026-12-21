@@ -1,6 +1,6 @@
 // Spec bms/0026: where the truck list on Vehicle & Team Availability came from.
 
-/** `offline`: VMMS couldn't be reached, so the list is BMS's last copy. `updatedAt`: when VMMS last answered. */
+/** `offline`: VMMMS couldn't be reached, so the list is BMS's last copy. `updatedAt`: when VMMMS last answered. */
 export type FleetSource = { offline: boolean; updatedAt: string | null };
 
 export const FRESH_FLEET: FleetSource = { offline: false, updatedAt: null };

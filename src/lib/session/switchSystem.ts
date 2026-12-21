@@ -34,7 +34,7 @@ const OTHER_SYSTEMS = ['VMMS', 'VRMS'];
 
 /**
  * The switcher's cards after BMS (spec bms/0031): the person's other systems from `user.systems`
- * (the list `canSwitchSystem` reads), VMMS then VRMS. A code the suite doesn't know is left out.
+ * (the list `canSwitchSystem` reads), VMMMS then VRMS. A code the suite doesn't know is left out.
  */
 export function otherSystems(user: Pick<User, 'systems'> | null): string[] {
   const held = new Set(user?.systems ?? []);

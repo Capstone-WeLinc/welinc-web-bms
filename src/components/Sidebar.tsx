@@ -106,7 +106,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   const navEntries = useMemo(() => getNavItems(user?.role ?? null), [user?.role]);
   const brandingRole = user?.role === 'Administrator' ? 'Admin' : user?.role ?? '';
-  // Spec bms/0077, as in VMMS: below 1280px the sidebar is a drawer, always shown in full
+  // Spec bms/0077, as in VMMMS: below 1280px the sidebar is a drawer, always shown in full
   const isSidebarCollapsed = !isNarrowViewport && sidebarCollapsed;
 
   useEffect(() => {

@@ -39,7 +39,7 @@ function SystemIcon({ system }: { system: string }) {
 
 /**
  * Spec bms/0031, after VRMS's `SystemSwitcher` (VRMS spec 0027, AC-9a): the grid button in the top
- * bar. Wide cards, one per row: BMS ticked, then your other systems (VMMS, VRMS) with your role
+ * bar. Wide cards, one per row: BMS ticked, then your other systems (VMMMS, VRMS) with your role
  * there, each through the portal launcher's `open`, then Suite management for admins. The caller
  * shows it only when `canSwitchSystem` is true.
  */

@@ -174,7 +174,7 @@ function getDisplayVehicleStatus(vehicle: VehicleAvailabilityRecord): DisplayVeh
 type RawVehicle = Partial<Omit<VehicleAvailabilityRecord, 'status'>> & { status?: string };
 type AvailabilityAnswer = RawVehicle[] | { vehicles?: RawVehicle[]; fleet?: FleetSource; total?: number; page?: number; garages?: string[]; types?: string[]; codingUnchecked?: boolean };
 // The server searches, filters and pages the trucks, and reads bookings only for the page shown
-// (spec bms/0032); `include=fleet` adds whether the list is VMMS's latest answer (spec bms/0026).
+// (spec bms/0032); `include=fleet` adds whether the list is VMMMS's latest answer (spec bms/0026).
 const SEARCH_DELAY_MS = 300;
 
 function manilaToday() {
@@ -452,13 +452,13 @@ export default function VehicleAvailability() {
         </div>
       )}
 
-      {/* VMMS is offline: the list is the last copy, and assigning waits for VMMS (spec bms/0026) */}
+      {/* VMMMS is offline: the list is the last copy, and assigning waits for VMMMS (spec bms/0026) */}
       {activeTab === 'vehicles' && fleet.offline && !vehiclesLoading && !vehiclesError && (
         <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
-            <span className="font-semibold">VMMS offline{fleet.updatedAt ? `, last updated ${fleetUpdatedLabel(fleet.updatedAt)}` : ''}.</span>{' '}
-            Truck statuses may be out of date. Trucks can't be assigned until VMMS is back.
+            <span className="font-semibold">VMMMS offline{fleet.updatedAt ? `, last updated ${fleetUpdatedLabel(fleet.updatedAt)}` : ''}.</span>{' '}
+            Truck statuses may be out of date. Trucks can't be assigned until VMMMS is back.
           </p>
         </div>
       )}
@@ -827,10 +827,10 @@ function VehicleDetails({
               <VehicleStat label="Capacity" value={capacity} />
               <VehicleStat label="Required helpers" value={helperCount} />
             </div>
-            {/* BMS never edits trucks: VMMS owns them (spec bms/0026) */}
+            {/* BMS never edits trucks: VMMMS owns them (spec bms/0026) */}
             <p className="mt-3 flex items-start gap-2 rounded-lg bg-[#eef0fa] px-3 py-2 text-xs text-[#1a1f6e]">
               <Info className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span><span className="font-semibold">Managed in VMMS.</span> The plate, model, capacity, garage and status are changed in VMMS.</span>
+              <span><span className="font-semibold">Managed in VMMMS.</span> The plate, model, capacity, garage and status are changed in VMMMS.</span>
             </p>
           </section>
 

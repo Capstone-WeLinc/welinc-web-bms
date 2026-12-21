@@ -254,12 +254,12 @@ export function getCustomerServiceStatus(booking: CustomerServiceBooking) {
 function handoffReason(reason: string | null) {
   if (!reason) return 'No block reason';
   const explanations: Record<string, string> = {
-    FLOW_D_DELIVERY_DISABLED: 'Flow D delivery is disabled; BMS has not sent this reading to VMMS.',
+    FLOW_D_DELIVERY_DISABLED: 'Flow D delivery is disabled; BMS has not sent this reading to VMMMS.',
     INVALID_ODOMETER_READING: 'Flow D requires a positive whole-kilometre reading. The original BMS reading is unchanged.',
     MISSING_DRIVER_SUBMIT_TIME: 'The driver submission time is missing, so BMS cannot build the Flow D event.',
     TRIP_CONTEXT_MISSING: 'No linked pre-trip start and inspection were found.',
     DISPATCH_CONTEXT_UNAVAILABLE: 'BMS could not read the linked pre-trip context from Dispatch.',
-    SUBMISSION_VEHICLE_MISSING: 'The Driver submission did not include the assigned VMMS vehicle.',
+    SUBMISSION_VEHICLE_MISSING: 'The Driver submission did not include the assigned VMMMS vehicle.',
     TRIP_VEHICLE_MISMATCH: 'The vehicle recorded at trip start differs from the vehicle in the Driver submission.',
     INVALID_OR_INCOMPLETE_PAYLOAD: 'The saved Flow D event did not pass payload validation.',
   };
@@ -303,7 +303,7 @@ export function PostServiceDetails({
       </section>
       <DriverReport booking={booking} />
       {showVmmsOdometerHandoff && booking.vmmsOdometerHandoff && <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
-        <SectionHeading>VMMS odometer handoff</SectionHeading>
+        <SectionHeading>VMMMS odometer handoff</SectionHeading>
         <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
           <Detail label="Outbox status" value={booking.vmmsOdometerHandoff.status} />
           <Detail label="Block reason" value={handoffReason(booking.vmmsOdometerHandoff.blockReason)} muted={!booking.vmmsOdometerHandoff.blockReason} />
@@ -317,7 +317,7 @@ export function PostServiceDetails({
           onClick={onRetryVmmsOdometer}
           disabled={retryingVmmsOdometer}
           className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#1a1f6e] px-3 text-sm font-medium text-white hover:bg-[#11164f] disabled:cursor-not-allowed disabled:opacity-60"
-        >{retryingVmmsOdometer ? 'Retrying...' : 'Retry VMMS odometer delivery'}</button>}
+        >{retryingVmmsOdometer ? 'Retrying...' : 'Retry VMMMS odometer delivery'}</button>}
       </section>}
       <section className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
         <SectionHeading>Completion</SectionHeading>

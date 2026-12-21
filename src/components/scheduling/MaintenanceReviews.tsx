@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { toast } from '../../lib/toast';
 import { useApp } from '../../contexts/AppContext';
 
-/** Spec bms/0072: VMMS maintenance to acknowledge or resolve. The truck is already blocked on these dates. */
+/** Spec bms/0072: VMMMS maintenance to acknowledge or resolve. The truck is already blocked on these dates. */
 type Trip = { bookingUuid: string; bookingNo: string | null; client: string | null; serviceDate: string | null; status: 'Open' | 'Waiting for Customer Support' | 'Resolved' };
 type Review = { id: string; plateNumber: string; startDate: string; endDate: string; workOrderNumber: string; acknowledged: boolean; acknowledgedAt: string | null; trips: Trip[] };
 type Feed = { stale: boolean; lastReadAt: string | null };
@@ -59,7 +59,7 @@ export default function MaintenanceReviews({ onDecided }: { onDecided: () => voi
       <p className="mt-1 text-xs text-slate-600">These trucks cannot be assigned on these dates. Booked trips are already flagged: replace the truck or reschedule each one. Acknowledging only records that you have seen it.</p>
       {feed?.stale && (
         <p role="status" className="mt-2 text-xs font-semibold text-red-700">
-          VMMS schedules are out of date. {feed.lastReadAt ? `Last read ${when(feed.lastReadAt)}.` : 'Not read since BMS started.'} Check with VMMS before assigning.
+          VMMMS schedules are out of date. {feed.lastReadAt ? `Last read ${when(feed.lastReadAt)}.` : 'Not read since BMS started.'} Check with VMMMS before assigning.
         </p>
       )}
       <ul className="mt-3 divide-y divide-amber-200">

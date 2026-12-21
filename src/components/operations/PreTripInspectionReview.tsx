@@ -152,13 +152,13 @@ export function PreTripInspectionReview({ bookingUuid, vehicleLabel, onReassign 
       await api.post(
         `/job-order/${encodeURIComponent(bookingUuid)}/pre-trip-inspections/${encodeURIComponent(inspectionId)}/retry-vmms-handoff`,
       );
-      setNotice("VMMS handoff retry queued. Acceptance means VMMS received the evidence, not that Operations resolved the defect.");
+      setNotice("VMMMS handoff retry queued. Acceptance means VMMMS received the evidence, not that Operations resolved the defect.");
       await load();
     } catch (error) {
       setActionError(
         axios.isAxiosError(error) && error.response?.status === 404
-          ? "The local BMS API does not expose the VMMS handoff retry route. Restart the BMS dispatch service with the current workspace code."
-          : error instanceof Error ? error.message : "Unable to retry the VMMS handoff.",
+          ? "The local BMS API does not expose the VMMMS handoff retry route. Restart the BMS dispatch service with the current workspace code."
+          : error instanceof Error ? error.message : "Unable to retry the VMMMS handoff.",
       );
     } finally {
       setRetryingHandoffId(null);
@@ -348,10 +348,10 @@ export function PreTripInspectionReview({ bookingUuid, vehicleLabel, onReassign 
                       </ul>
                       {inspection.vmmsHandoff ? (
                         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                          <p className="font-semibold">VMMS handoff: {inspection.vmmsHandoff.status}</p>
+                          <p className="font-semibold">VMMMS handoff: {inspection.vmmsHandoff.status}</p>
                           <p className="mt-1 break-all font-mono text-xs text-slate-600">Event {inspection.vmmsHandoff.eventId}</p>
                           {inspection.vmmsHandoff.status === "DELIVERED" ? (
-                            <p className="mt-1 text-slate-600">VMMS accepted the evidence; this is not a defect resolution decision.</p>
+                            <p className="mt-1 text-slate-600">VMMMS accepted the evidence; this is not a defect resolution decision.</p>
                           ) : null}
                           {inspection.vmmsHandoff.blockReason ? <p className="mt-1 text-slate-600">Blocked: {inspection.vmmsHandoff.blockReason}</p> : null}
                           {inspection.vmmsHandoff.lastError ? (
@@ -366,7 +366,7 @@ export function PreTripInspectionReview({ bookingUuid, vehicleLabel, onReassign 
                               onClick={() => void retryVmmsHandoff(inspection.id)}
                               className="mt-2 font-medium text-[#1a1f6e] underline disabled:opacity-50"
                             >
-                              {retryingHandoffId === inspection.id ? "Retrying..." : "Retry VMMS handoff"}
+                              {retryingHandoffId === inspection.id ? "Retrying..." : "Retry VMMMS handoff"}
                             </button>
                           ) : null}
                         </div>
