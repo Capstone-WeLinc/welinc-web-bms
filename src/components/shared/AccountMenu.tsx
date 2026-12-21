@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { LogOut, UserRound } from 'lucide-react';
+import { ListChecks, LogOut, UserRound } from 'lucide-react';
+import { useHelp } from '../help/helpContext';
 import { useApp } from '../../contexts/AppContext';
 import { getRoleProfile } from '../../lib/auth';
 import Avatar from '../profile/Avatar';
@@ -20,6 +21,7 @@ const ITEM =
 export default function AccountMenu() {
   const { user, logout } = useApp();
   const picture = useOwnPhoto();
+  const help = useHelp();
   const userId = user?.id;
   useEffect(() => { if (userId) loadOwnPhoto(String(userId)); }, [userId]);
   if (!user) return null;
@@ -51,6 +53,13 @@ export default function AccountMenu() {
               Your profile
             </Link>
           </DropdownMenu.Item>
+          {/* Spec bms/0089: brings Getting started back any time, dismissed or not */}
+          {help && help.steps.length > 0 && (
+            <DropdownMenu.Item className={ITEM} onSelect={() => help.openWelcome()}>
+              <ListChecks aria-hidden="true" />
+              Getting started
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-[#e2e8f0]" />
           <DropdownMenu.Item className={ITEM} onSelect={() => logout()}>
             <LogOut aria-hidden="true" />

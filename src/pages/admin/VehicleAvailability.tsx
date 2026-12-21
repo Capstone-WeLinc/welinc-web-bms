@@ -96,7 +96,8 @@ function normalizeVehicle(vehicle: Partial<Omit<VehicleAvailabilityRecord, 'stat
     color: vehicle.color || '',
     fuel: vehicle.fuel || '',
     status: mapVehicleStatus(vehicle.status),
-    requiredHelpers: vehicle.requiredHelpers || 0,
+    // Spec bms/0089: a truck with no helper count recorded shows 1 helper
+    requiredHelpers: vehicle.requiredHelpers || 1,
     mileage: vehicle.mileage || 0,
     lastMaintenance: vehicle.lastMaintenance || '',
     nextMaintenance: vehicle.nextMaintenance || '',
@@ -107,8 +108,8 @@ function normalizeVehicle(vehicle: Partial<Omit<VehicleAvailabilityRecord, 'stat
     truckTypeId: vehicle.truckTypeId || vehicle.type || '',
     dimensions: vehicle.dimensions || '',
     capacityKg: vehicle.capacityKg ?? null,
-    requiredHelpersMin: vehicle.requiredHelpersMin ?? vehicle.requiredHelpers ?? 0,
-    requiredHelpersMax: vehicle.requiredHelpersMax ?? vehicle.requiredHelpers ?? 0,
+    requiredHelpersMin: vehicle.requiredHelpersMin || vehicle.requiredHelpers || 1,
+    requiredHelpersMax: vehicle.requiredHelpersMax || vehicle.requiredHelpers || 1,
     driver: vehicle.driver || null,
     helpers: Array.isArray(vehicle.helpers) ? vehicle.helpers : [],
     currentAssignment: vehicle.currentAssignment || null,
@@ -793,7 +794,7 @@ function VehicleDetails({
   const VehicleIcon = isVan ? BusFront : Truck;
   const capacity = details?.capacityKg != null ? `${details.capacityKg.toLocaleString()} kg` : details?.capacity || '-';
   const helperCount = details?.requiredHelpersMin === details?.requiredHelpersMax
-    ? String(details?.requiredHelpersMax ?? details?.requiredHelpers ?? 0)
+    ? String(details?.requiredHelpersMax || details?.requiredHelpers || 1)
     : `${details?.requiredHelpersMin} to ${details?.requiredHelpersMax}`;
 
   const outOfService = status === 'Under Maintenance' || status === 'Under Repair';
