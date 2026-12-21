@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 
-/** The dashboard header's Refresh button, as on the VMMS dashboard: reloads now and spins until done. */
+/** The dashboard header's Refresh button, as on the VMMMS dashboard: reloads now and spins until done. */
 export default function RefreshButton({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const [refreshing, setRefreshing] = useState(false);
 

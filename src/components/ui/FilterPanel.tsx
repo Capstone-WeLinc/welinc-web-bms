@@ -4,7 +4,7 @@ import { Check, ChevronDown, Filter } from 'lucide-react';
 import { DatePicker } from './DatePicker';
 
 /**
- * The one Filters button for BMS list pages (spec bms/0084), laid out like the VMMS fleet page:
+ * The one Filters button for BMS list pages (spec bms/0084), laid out like the VMMMS fleet page:
  * a button with a count of active filters that opens a "Filters & sort" panel ending in Clear.
  * Pages put their existing filter values inside it, so filtering itself is unchanged.
  */
@@ -114,7 +114,7 @@ export function FilterSection({ title, children }: { title: string; children: Re
 type Option<T extends string> = T | { value: T; label: string };
 
 /**
- * Pick one value from a short list, drawn as the VMMS checkboxes. Clicking the ticked one goes back to
+ * Pick one value from a short list, drawn as the VMMMS checkboxes. Clicking the ticked one goes back to
  * `allValue` (no filter), so the page keeps its single-value filter state.
  */
 export function FilterChoice<T extends string>({ options, value, onChange, allValue = 'All' as T, ariaLabel }: {
@@ -166,7 +166,7 @@ export function FilterSelect<T extends string>({ label, options, value, onChange
   </label>;
 }
 
-/** The two date pickers, as in the VMMS panel. */
+/** The two date pickers, as in the VMMMS panel. */
 export function FilterDateRange({ from, to, onFromChange, onToChange }: { from: string; to: string; onFromChange: (value: string) => void; onToChange: (value: string) => void }) {
   return <div role="group" aria-label="Date range" className="grid gap-4 sm:grid-cols-2">
     <label className="block">

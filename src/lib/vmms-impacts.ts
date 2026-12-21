@@ -38,7 +38,7 @@ export function useVmmsImpactMap(bookingUuids: string[]) {
         }
       } catch (reason) {
         if (active && currentRequest === requestId) {
-          console.error('Failed to load VMMS work impacts', reason);
+          console.error('Failed to load VMMMS work impacts', reason);
           setError(true);
         }
       }

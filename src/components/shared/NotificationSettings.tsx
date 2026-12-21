@@ -3,7 +3,7 @@ import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { api } from '../../lib/api';
 import { desktopNotificationState, setDesktopNotifications, type DesktopNotificationState } from '../../lib/desktopPopups';
 
-/** Notification settings inside the bell (spec bms/0077), laid out like the VMMS panel. */
+/** Notification settings inside the bell (spec bms/0077), laid out like the VMMMS panel. */
 type Category = { key: string; group: string; label: string; description: string; required: boolean; enabled: boolean };
 type Preferences = { categories: Category[] };
 

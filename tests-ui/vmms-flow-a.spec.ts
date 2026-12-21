@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockCors, refreshAnswer } from './session-fixture';
 
 const bookingId = 'booking-flow-a-1';
-const reason = 'Truck TEST-001 is under repair in VMMS.';
+const reason = 'Truck TEST-001 is under repair in VMMMS.';
 const bookingRows = [
   { id: bookingId, bookingNo: 'BN-FLOW-A', client: 'Flow A Test Client', service: 'Delivery', date: '2026-12-10', amount: 1250, status: 'Needs Reschedule', deliveryAddress: 'Test address' },
   { id: 'booking-flow-a-2', bookingNo: 'BN-FLOW-A-SAFE', client: 'Unaffected Client', service: 'Delivery', date: '2026-12-11', amount: 900, status: 'Assigned', deliveryAddress: 'Safe address' },

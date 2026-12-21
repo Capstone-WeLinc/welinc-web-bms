@@ -455,7 +455,7 @@ export default function OperationsJobOrder() {
           </div>
       </div>
 
-      {vmmsImpactsError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">VMMS impact flags could not be refreshed. Reload the page before relying on Job Order status.</p>}
+      {vmmsImpactsError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">VMMMS impact flags could not be refreshed. Reload the page before relying on Job Order status.</p>}
 
       {/* Table */}
       <div className="!mt-0 rounded-none border border-slate-200 bg-white shadow-sm overflow-hidden dark:border-slate-700 dark:bg-slate-800">

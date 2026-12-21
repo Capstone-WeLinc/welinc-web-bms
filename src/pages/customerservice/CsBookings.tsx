@@ -118,7 +118,7 @@ export default function Bookings() {
   const list = usePagedList<Booking, { forPlotting: number; assigned: number; forVerification: number; needsReschedule: number; rescheduled: number; completed: number; cancelled: number }>(
     '/booking/page', { status: statusFilter, search, dateFrom, dateTo }, currentPage, rowsPerPage, { forPlotting: 0, assigned: 0, forVerification: 0, needsReschedule: 0, rescheduled: 0, completed: 0, cancelled: 0 },
   );
-  // Specs bms/0072 and 0074: why a booking has to move (VMMS maintenance or the truck itself)
+  // Specs bms/0072 and 0074: why a booking has to move (VMMMS maintenance or the truck itself)
   const { impacts: maintenanceImpacts } = useVmmsImpactMap(list.items.map(item => item.id));
   const totalPages = Math.max(1, Math.ceil(list.total / rowsPerPage));
   const safePage = list.page;

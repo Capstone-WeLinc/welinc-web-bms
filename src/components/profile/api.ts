@@ -152,7 +152,7 @@ export async function endMySession(sid: string): Promise<void> {
 }
 
 
-// Spec 0011: account activity from welinc-auth, the same routes VMMS and BMS read.
+// Spec 0011: account activity from welinc-auth, the same routes VMMMS and BMS read.
 
 export type ActivityCategory = 'SIGN_IN' | 'SESSION' | 'CODE' | 'ACCOUNT';
 export type ActorKind = 'SELF' | 'ADMIN' | 'SYSTEM';

@@ -91,7 +91,7 @@ export default function PostService() {
       await list.reload();
       toast.success('Flow D delivery retry started');
     } catch (error) {
-      toast.error('Unable to retry VMMS odometer delivery', {
+      toast.error('Unable to retry VMMMS odometer delivery', {
         description: getApiErrorMessage(error, 'Please try again.'),
       });
     } finally {

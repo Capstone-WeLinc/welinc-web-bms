@@ -214,7 +214,7 @@ export default function VmmsUtilization() {
       <PageHeader
         icon={Gauge}
         title="UTILIZATION SUMMARIES"
-        subtitle="Review monthly completed-trip summaries prepared for VMMS."
+        subtitle="Review monthly completed-trip summaries prepared for VMMMS."
         action={
           <button
             type="button"
@@ -325,7 +325,7 @@ export default function VmmsUtilization() {
                       <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${statusClass[item.status]}`}>
                         {item.status}
                       </span>
-                      {item.status === 'DELIVERED' && <p className="mt-1 max-w-[150px] text-xs text-slate-500">VMMS accepted; no maintenance approval implied.</p>}
+                      {item.status === 'DELIVERED' && <p className="mt-1 max-w-[150px] text-xs text-slate-500">VMMMS accepted; no maintenance approval implied.</p>}
                     </td>
                     <td className="max-w-[180px] break-words px-3 py-3 text-xs text-slate-700">{item.blockReason ?? '—'}</td>
                     <td className="px-3 py-3 tabular-nums text-slate-700">{item.attempts}</td>

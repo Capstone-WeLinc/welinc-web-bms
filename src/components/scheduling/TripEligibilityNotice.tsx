@@ -24,7 +24,7 @@ export default function TripEligibilityNotice({ bookingId, vehicleId, time, onRe
 }) {
   const [result, setResult] = useState<Result | null>(null);
   const dispatchTime = to24Hour(time);
-  // Spec bms/0072: assignments stay allowed while the VMMS maintenance feed is old, but say so
+  // Spec bms/0072: assignments stay allowed while the VMMMS maintenance feed is old, but say so
   const [feedStale, setFeedStale] = useState(false);
   useEffect(() => {
     let cancelled = false;

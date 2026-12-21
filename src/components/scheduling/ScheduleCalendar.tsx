@@ -129,9 +129,9 @@ export function DeliveryTypeBadge({ type }: { type: 'Inhouse' | 'Subcon' }) {
   );
 }
 
-/** Spec bms/0072: confirmed VMMS maintenance on a truck. */
+/** Spec bms/0072: confirmed VMMMS maintenance on a truck. */
 export type MaintenanceBlock = { id: string; plateNumber: string; startDate: string; endDate: string; workOrderNumber: string };
-export const maintenanceLabel = (block: MaintenanceBlock) => `Maintenance scheduled (VMMS ${block.workOrderNumber})`;
+export const maintenanceLabel = (block: MaintenanceBlock) => `Maintenance scheduled (VMMMS ${block.workOrderNumber})`;
 
 export type ScheduleCrew = { truck: string; truckMissing: boolean; driver: string; helpers: string; garage: string };
 

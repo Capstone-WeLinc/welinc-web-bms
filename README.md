@@ -49,7 +49,7 @@ npx playwright test --project=chromium tests/integration-session.spec.ts --repor
 ```
 
 It signs in through the real portal, restores a BMS deep link, checks browser
-storage and signs out. Older business E2E scenarios also need a working VMMS
+storage and signs out. Older business E2E scenarios also need a working VMMMS
 fleet API and populated booking workflows; they are not the suite lead's
 cross-system acceptance run. See the [verification record](../docs/context/bms/verification.md).
 

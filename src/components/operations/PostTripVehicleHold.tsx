@@ -7,7 +7,7 @@ import {
 import { useAuthStore } from "../../store/authStore";
 
 // Spec bms/0085: the post-trip inspection for this job order's trip, and any open post-trip hold on the
-// vehicle. A hold blocks the vehicle's next trip start; VMMS cannot clear it.
+// vehicle. A hold blocks the vehicle's next trip start; VMMMS cannot clear it.
 type Answer = { itemCode: string; passed: boolean; note?: string };
 type Handoff = {
   eventId: string;
@@ -94,10 +94,10 @@ export function PostTripVehicleHold({ bookingUuid, vehicleLabel }: { bookingUuid
     setNotice(null);
     try {
       await api.post(`/job-order/${encodeURIComponent(bookingUuid)}/post-trip-inspections/${encodeURIComponent(inspectionId)}/retry-vmms-handoff`);
-      setNotice("VMMS handoff retry queued. Acceptance means VMMS received the evidence, not that Operations resolved the defect.");
+      setNotice("VMMMS handoff retry queued. Acceptance means VMMMS received the evidence, not that Operations resolved the defect.");
       await load();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Unable to retry the VMMS handoff.");
+      setActionError(error instanceof Error ? error.message : "Unable to retry the VMMMS handoff.");
     } finally {
       setRetrying(false);
     }
@@ -194,14 +194,14 @@ export function PostTripVehicleHold({ bookingUuid, vehicleLabel }: { bookingUuid
               )}
               {inspection.vmmsHandoff ? (
                 <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                  <p className="font-semibold">VMMS handoff: {inspection.vmmsHandoff.status}</p>
+                  <p className="font-semibold">VMMMS handoff: {inspection.vmmsHandoff.status}</p>
                   <p className="mt-1 text-slate-600">
                     Attempts: {inspection.vmmsHandoff.attempts}
                     {inspection.vmmsHandoff.lastStatusCode ? ` · last HTTP ${inspection.vmmsHandoff.lastStatusCode}` : ""}
                     {inspection.vmmsHandoff.deliveredAt ? ` · delivered ${dateTime(inspection.vmmsHandoff.deliveredAt)}` : ""}
                   </p>
                   {inspection.vmmsHandoff.status === "DELIVERED" ? (
-                    <p className="mt-1 text-slate-600">VMMS accepted the evidence; this is not a defect resolution decision and does not clear the vehicle hold.</p>
+                    <p className="mt-1 text-slate-600">VMMMS accepted the evidence; this is not a defect resolution decision and does not clear the vehicle hold.</p>
                   ) : null}
                   {inspection.vmmsHandoff.blockReason ? <p className="mt-1 text-slate-600">Blocked: {inspection.vmmsHandoff.blockReason}</p> : null}
                   {inspection.vmmsHandoff.lastError ? (
@@ -214,7 +214,7 @@ export function PostTripVehicleHold({ bookingUuid, vehicleLabel }: { bookingUuid
                       onClick={() => void retryHandoff(inspection.id)}
                       className="mt-2 font-medium text-[#1a1f6e] underline disabled:opacity-50"
                     >
-                      {retrying ? "Retrying..." : "Retry VMMS handoff"}
+                      {retrying ? "Retrying..." : "Retry VMMMS handoff"}
                     </button>
                   ) : null}
                 </div>
