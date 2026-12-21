@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AppToaster from './components/shared/AppToaster';
 import { useApp } from './contexts/AppContext';
 import Layout from './components/Sidebar';
+import HelpProvider from './components/help/HelpProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import CsDashboard from './pages/customerservice/CsDashboard';
 import CsDailySales from './pages/customerservice/CsDailySales';
@@ -41,6 +42,7 @@ function App() {
     <BrowserRouter>
       <>
       <ConfirmProvider />
+      <HelpProvider>
       <Routes>
         <Route path="/admin/users" element={<Navigate to="/admin/crew" replace />} />
         <Route path="/login" element={<LogIn />} />
@@ -277,6 +279,7 @@ function App() {
 
         <Route path="*" element={<Navigate to={landingPath} replace />} />
       </Routes>
+      </HelpProvider>
       <AppToaster />
       </>
     </BrowserRouter>

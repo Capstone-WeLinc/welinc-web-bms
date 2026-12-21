@@ -850,7 +850,8 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
             onAssign={openAssign}
             truckReasons={truckReasons}
             getNote={rescheduleNote}
-            maintenanceBlocks={maintenanceBlocks}
+            // Spec bms/0082: Operations' calendar shows bookings only; truck maintenance stays out of it
+            maintenanceBlocks={canAssign ? [] : maintenanceBlocks}
             search={search}
           />
         )}

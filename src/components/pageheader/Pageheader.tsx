@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import AboutPage from "../help/AboutPage";
 
 interface PageHeaderProps {
   title: string;
@@ -30,9 +31,13 @@ export default function PageHeader({
           <Icon size={24} strokeWidth={1.8} />
         </div>
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text-primary)] truncate">
-            {title}
-          </h1>
+          <div className="flex min-w-0 items-center gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text-primary)] truncate">
+              {title}
+            </h1>
+            {/* Spec bms/0089: the "About this page" tip, found from the address */}
+            <AboutPage />
+          </div>
           {subtitle && (
             <p className={subtitleClassName
               ? "mt-1 text-sm text-[var(--color-text-secondary)] truncate [&_span]:!font-normal [&_span]:!text-[var(--color-text-secondary)]"
