@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, Wrench } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronUp, Wrench } from 'lucide-react';
 import { api } from '../../lib/api';
 import { toast } from '../../lib/toast';
 import { useApp } from '../../contexts/AppContext';
@@ -35,6 +35,7 @@ export default function MaintenanceReviews({ onDecided }: { onDecided: () => voi
   const [feed, setFeed] = useState<Feed | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const load = useCallback(() => {
     api.get<{ items: Review[]; feed?: Feed }>('/scheduling/maintenance-reviews')
@@ -63,7 +64,9 @@ export default function MaintenanceReviews({ onDecided }: { onDecided: () => voi
     }
   };
 
-  if (!items.length && !feed?.stale) return null;
+  // Acknowledged schedules leave the banner
+  const pending = items.filter((item) => !item.acknowledged);
+  if (!pending.length && !feed?.stale) return null;
 
   // Read from the list by id, so a refresh while the dialog is open updates what it shows
   const confirming = items.find((item) => item.id === confirmingId && !item.acknowledged);
@@ -72,25 +75,33 @@ export default function MaintenanceReviews({ onDecided }: { onDecided: () => voi
 
   return (
     <section aria-label="Maintenance to review" className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <Wrench aria-hidden="true" className="size-4" /> Maintenance to review ({items.length})
-      </h2>
-      <p className="mt-1 text-xs text-slate-600">These trucks cannot be assigned on these dates. Booked trips are already flagged: replace the truck or reschedule each one. Acknowledging only records that you have seen it.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Wrench aria-hidden="true" className="size-4" /> Maintenance to review ({pending.length})
+          </h2>
+          <p className="mt-1 text-xs text-slate-600">These trucks cannot be assigned on these dates. Booked trips are already flagged: replace the truck or reschedule each one. Acknowledging only records that you have seen it.</p>
+        </div>
+        {pending.length > 0 && (
+          <button type="button" aria-expanded={expanded} aria-controls="maintenance-review-list" onClick={() => setExpanded((open) => !open)} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-transparent bg-white px-4 text-sm font-semibold text-[#1a1f6e] hover:border-black focus-visible:border-black focus-visible:!outline-none focus-visible:!ring-0">
+            {expanded ? 'Hide' : 'Review all'}
+            {expanded ? <ChevronUp aria-hidden="true" className="size-4" /> : <ChevronDown aria-hidden="true" className="size-4" />}
+          </button>
+        )}
+      </div>
       {feed?.stale && (
         <p role="status" className="mt-2 text-xs font-semibold text-red-700">
           VMMMS schedules are out of date. {feed.lastReadAt ? `Last read ${when(feed.lastReadAt)}.` : 'Not read since BMS started.'} Check with VMMMS before assigning.
         </p>
       )}
-      <ul className="mt-3 divide-y divide-amber-200">
-        {items.map((item) => (
+      <ul id="maintenance-review-list" hidden={!expanded} className="mt-3 divide-y divide-amber-200 border-t border-amber-200">
+        {pending.map((item) => (
           <li key={item.id} className="py-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-slate-800">
                 <span className="font-semibold">{item.plateNumber}</span> · {item.workOrderNumber} · {dates(item)}
               </p>
-              {item.acknowledged ? (
-                <span className="text-xs font-medium text-slate-600">Acknowledged{item.acknowledgedAt ? ` ${when(item.acknowledgedAt)}` : ''}</span>
-              ) : user?.role === 'Operations' ? (
+              {user?.role === 'Operations' ? (
                 <button type="button" disabled={busy} onClick={() => { setConfirmingId(item.id); load(); }} className="h-9 rounded-lg bg-[#1a1f6e] px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Acknowledge</button>
               ) : (
                 <span className="text-xs font-medium text-slate-600">Not acknowledged</span>
