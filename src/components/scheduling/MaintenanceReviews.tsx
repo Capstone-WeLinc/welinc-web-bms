@@ -83,7 +83,7 @@ export default function MaintenanceReviews({ onDecided }: { onDecided: () => voi
           <p className="mt-1 text-xs text-slate-600">These trucks cannot be assigned on these dates. Booked trips are already flagged: replace the truck or reschedule each one. Acknowledging only records that you have seen it.</p>
         </div>
         {pending.length > 0 && (
-          <button type="button" aria-expanded={expanded} aria-controls="maintenance-review-list" onClick={() => setExpanded((open) => !open)} className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-transparent bg-white px-4 text-sm font-semibold text-[#1a1f6e] hover:border-black focus-visible:border-black focus-visible:!outline-none focus-visible:!ring-0">
+          <button type="button" aria-expanded={expanded} aria-controls="maintenance-review-list" onClick={() => setExpanded((open) => !open)} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border border-[#d8dee8] bg-white px-4 text-sm font-semibold text-[#344158] hover:border-black focus-visible:border-black focus-visible:!outline-none focus-visible:!ring-0">
             {expanded ? 'Hide' : 'Review all'}
             {expanded ? <ChevronUp aria-hidden="true" className="size-4" /> : <ChevronDown aria-hidden="true" className="size-4" />}
           </button>
