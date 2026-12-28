@@ -2,6 +2,8 @@
  * Spec bms/0089: the first time help, as data. Steps (the Getting started dialog) and tips (the
  * "About this page" button) are picked by the person's BMS role. No React in here, so it is unit tested.
  */
+import { dashboardTab } from '../dashboardTabs.ts';
+
 export type HelpRole = 'Administrator' | 'Operations' | 'Customer Service';
 
 export const STEP_IDS = ['dashboard', 'approvals', 'bookings', 'scheduling', 'job-order', 'availability', 'post-service', 'sales-report', 'reports', 'my-submissions', 'daily-sales'] as const;
@@ -16,7 +18,7 @@ const ALL_STEPS: Record<HelpRole, HelpStep[]> = {
     { id: 'approvals', title: 'Approvals', line: 'Reschedule, cancellation and refund requests waiting for you.', to: '/admin/approvals' },
     { id: 'bookings', title: 'Bookings', line: 'Every customer booking and where it stands.', to: '/admin/booking' },
     { id: 'scheduling', title: 'Scheduling', line: 'Which truck and team is on each booking, by day.', to: '/admin/scheduling' },
-    { id: 'reports', title: 'Analytics & AI', line: 'Daily, operational and monthly reports, and the AI demand forecast.', to: '/admin/reports' },
+    { id: 'reports', title: 'Reports & AI forecast', line: 'Daily, operational and monthly reports, and the AI demand forecast, on your Dashboard.', to: '/admin/dashboard?tab=daily' },
   ],
   Operations: [
     { id: 'dashboard', title: 'Dashboard', line: 'Today\'s jobs and what still needs a truck and team.', to: '/operations/dashboard' },
@@ -52,20 +54,21 @@ const PAGE_BY_SEGMENT: Record<string, TipId> = {
   'vehicle-availability': 'availability',
   'post-service': 'post-service',
   'sales-report': 'sales-report',
-  reports: 'reports',
   crew: 'team',
   'my-submissions': 'my-submissions',
   'daily-sales': 'daily-sales',
 };
 
-export function pageFor(pathname: string): TipId | null {
+export function pageFor(pathname: string, search = ''): TipId | null {
   const segments = pathname.split('/').filter(Boolean);
+  // The reports are tabs of the Admin Dashboard (spec bms/0076).
+  if (pathname === '/admin/dashboard' && dashboardTab(new URLSearchParams(search).get('tab')) !== 'overview') return 'reports';
   return segments.length >= 2 ? PAGE_BY_SEGMENT[segments[1]] ?? null : null;
 }
 
 /** The step a visit to this path ticks off for this role, if any. */
-export function stepForPath(role: HelpRole | null | undefined, pathname: string): StepId | null {
-  const page = pageFor(pathname);
+export function stepForPath(role: HelpRole | null | undefined, pathname: string, search = ''): StepId | null {
+  const page = pageFor(pathname, search);
   return page && stepsFor(role).some((step) => step.id === page) ? (page as StepId) : null;
 }
 
@@ -102,8 +105,8 @@ const TIPS: Record<TipId, { title: string; say: Say }> = {
     other: 'Completed bookings with their payments and service records.' } },
   'sales-report': { title: 'Sales Report', say: {
     other: 'The daily sales reports Customer Service has submitted, added up by period. Choose the dates, review the totals, then export what you see.' } },
-  reports: { title: 'Analytics & AI', say: {
-    other: 'Four tabs: Daily, Operational, Monthly and the AI demand forecast. Choose the dates and filters, then save the report or export it as Excel or PDF.' } },
+  reports: { title: 'Reports & AI forecast', say: {
+    other: 'Four report tabs: Daily, Operational, Monthly and the AI demand forecast. Choose the dates and filters, then save the report or export it as Excel or PDF.' } },
   team: { title: 'Team Management', say: {
     other: 'The drivers and helpers who go out on trips: their dispatch details, leave and availability.' } },
   'my-submissions': { title: 'For Approvals', say: {

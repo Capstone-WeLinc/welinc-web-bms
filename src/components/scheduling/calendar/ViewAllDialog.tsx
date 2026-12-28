@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ScheduleEntry } from '../../../lib/types';
 import { Dialog, DialogContent } from '../../ui/Dialog';
 import ModalHeader from '../../ui/ModalHeader';
-import { toDateKey } from '../ScheduleCalendar';
+import { toDateKey } from '../scheduleRules';
 import { dateOf, periodKeys, periodTitle, type CalendarView } from './calendarLogic';
 import { bookingLabel, byTime, statusKey, statusLabel, STATUSES, timeLabel, toneOf, type StatusKey } from './entries';
 

@@ -34,7 +34,8 @@ import {
 } from '../../components/ui/Dropdown';
 import { api } from '../../lib/api';
 import { usePostServicePage } from '../../lib/post-service-page';
-import { PROTECTIVE_MATERIALS } from '../../components/booking/CostSummary';
+import { getCustomerServiceStatus } from '../../lib/postService';
+import { PROTECTIVE_MATERIALS } from '../../components/booking/costLines';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { notifyBookingStatusUpdated } from '../../lib/booking-sync';
 import { COMPLETION_TEXT_MAX_WORDS, validateCompletionText } from '../../lib/completion-text-validation';
@@ -204,17 +205,6 @@ function numericAmount(value: string | number | null | undefined) {
   return Number.isFinite(amount) ? amount : 0;
 }
 
-export function uniqueBookings(rows: CustomerServiceBooking[]) {
-  const seen = new Set<string>();
-  return rows.filter((booking) => {
-    if (/^cancelled?$/i.test(String(booking.status).trim())) return false;
-    const key = String(booking.bookingId ?? booking.id);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 function formatArrivalTime(value?: string | null) {
   if (!value) return '-';
   const date = new Date(value);
@@ -239,16 +229,6 @@ function formatTimeOnly(value: string) {
   const period = rawHour >= 12 ? 'PM' : 'AM';
   const hour = rawHour % 12 || 12;
   return `${hour}:${String(minute).padStart(2, '0')} ${period}`;
-}
-
-/**
- * The server sends the status. A returned submission waits on the Driver; issues remain visible,
- * finalized work is Completed, and other open work is Pending Review.
- */
-export function getCustomerServiceStatus(booking: CustomerServiceBooking) {
-  if (booking.postServiceStatus === 'Returned') return 'Returned';
-  if (booking.issueReported) return 'Issue Reported';
-  return booking.postServiceStatus || 'Pending Review';
 }
 
 function handoffReason(reason: string | null) {

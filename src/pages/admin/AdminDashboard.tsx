@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertCircle, BarChart3, CalendarDays, CalendarX2, CheckCircle2, ChevronRight, CircleDollarSign, ClipboardList, IdCard, Inbox, LayoutDashboard, MessageSquareWarning, Truck, Wrench } from 'lucide-react';
 import type { Driver, ScheduleEntry } from '../../lib/types';
@@ -10,8 +10,12 @@ import KPICard from '../../components/shared/KpiCard';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { ActionRow, ScheduleJobRow, SectionCard, WatchRow } from '../../components/shared/DashboardSections';
 import RefreshButton from '../../components/shared/RefreshButton';
-import { isPastScheduleTime, manilaNow, parseScheduleTime, ScheduleStatusBadge, toDateKey } from '../../components/scheduling/ScheduleCalendar';
-import { getLicenseExpiryStatus } from './VehicleAvailability';
+import { ScheduleStatusBadge } from '../../components/scheduling/ScheduleCalendar';
+import { isPastScheduleTime, manilaNow, parseScheduleTime, toDateKey } from '../../components/scheduling/scheduleRules';
+import { getLicenseExpiryStatus } from '../../lib/licenseExpiry';
+import DashboardTabs from '../../components/dashboard/DashboardTabs';
+import { dashboardTab, type DashboardTab } from '../../lib/dashboardTabs';
+import Reports from './Reports';
 
 const APPROVALS_PATH = '/admin/approvals';
 const SCHEDULING_PATH = '/admin/scheduling';
@@ -99,8 +103,37 @@ function buildTrend(byDate: Record<string, number>, period: TrendPeriod, today: 
   };
 }
 
-/** Answers three questions for the Admin: what needs my decision, how is the business doing, and where is the team stuck? */
+type RegisterRefresh = (refresh: () => Promise<void>) => void;
+
+/** The Admin Dashboard: the overview and the four reports as tabs (spec bms/0076). Only the open tab loads. */
 export default function AdminDashboard() {
+  const [params, setParams] = useSearchParams();
+  const tab = dashboardTab(params.get('tab'));
+  const refreshTab = useRef<() => Promise<void>>(async () => {});
+  const registerRefresh = useCallback<RegisterRefresh>((refresh) => { refreshTab.current = refresh; }, []);
+  const openTab = (next: DashboardTab) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        icon={LayoutDashboard}
+        title="DASHBOARD"
+        subtitle={<>Monitor operations, reports, and system <span className="font-medium text-[#d4a72c]">activity.</span></>}
+        subtitleClassName="mt-1 text-sm text-slate-500"
+        action={<RefreshButton onRefresh={() => refreshTab.current()} />}
+      />
+      <DashboardTabs active={tab} onChange={openTab} />
+      <div role="tabpanel" id="dashboard-tabpanel" aria-labelledby={`dashboard-tab-${tab}`}>
+        {tab === 'overview'
+          ? <DashboardOverview registerRefresh={registerRefresh} />
+          : <Reports section={tab} registerRefresh={registerRefresh} />}
+      </div>
+    </div>
+  );
+}
+
+/** Answers three questions for the Admin: what needs my decision, how is the business doing, and where is the team stuck? */
+function DashboardOverview({ registerRefresh }: { registerRefresh: RegisterRefresh }) {
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
@@ -152,6 +185,8 @@ export default function AdminDashboard() {
     };
   }, [load]);
 
+  useEffect(() => { registerRefresh(load); }, [registerRefresh, load]);
+
   const today = manilaNow().dateKey;
   const { trendCounts, schedules, unassignedBeforeToday, toDistribute, issues, vehicles, drivers, revenue, approvals } = data;
 
@@ -162,7 +197,6 @@ export default function AdminDashboard() {
   const todaysJobs = useMemo(() => schedules
     .filter(schedule => toDateKey(schedule.date) === today && !isPastUnassigned(schedule))
     .sort((a, b) => (parseScheduleTime(pickupValue(a))?.minutes ?? Infinity) - (parseScheduleTime(pickupValue(b))?.minutes ?? Infinity)),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   [schedules, today]);
 
   // Spec bms/0064: the next 10 by pickup time are listed; the Jobs Today figure still counts them all
@@ -177,7 +211,7 @@ export default function AdminDashboard() {
     issues,
     outOfService: vehicles.filter(vehicle => vehicle.status === 'UNDER_MAINTENANCE' || vehicle.status === 'UNDER_REPAIR').length,
     licenses: drivers.filter(driver => ['Expired', 'Expiring soon'].includes(getLicenseExpiryStatus(driver.licenseExpiry) ?? '')).length,
-  }), [schedules, unassignedBeforeToday, toDistribute, issues, vehicles, drivers, today]);
+  }), [schedules, unassignedBeforeToday, toDistribute, issues, vehicles, drivers]);
 
   const trend = useMemo(() => buildTrend(trendCounts, trendPeriod, today), [trendCounts, trendPeriod, today]);
   const trendTotal = trend.data.reduce((sum, item) => sum + item.value, 0);
@@ -198,14 +232,6 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        icon={LayoutDashboard}
-        title="DASHBOARD"
-        subtitle={<>Monitor operations, reports, and system <span className="font-medium text-[#d4a72c]">activity.</span></>}
-        subtitleClassName="mt-1 text-sm text-slate-500"
-        action={<RefreshButton onRefresh={load} />}
-      />
-
       {failed && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           <span className="flex items-start gap-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />Live data couldn't be loaded, so these numbers may be out of date.</span>

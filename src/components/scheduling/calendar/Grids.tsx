@@ -1,5 +1,5 @@
 import type { ScheduleEntry } from '../../../lib/types';
-import { maintenanceLabel, type MaintenanceBlock } from '../ScheduleCalendar';
+import { maintenanceLabel, type MaintenanceBlock } from '../scheduleRules';
 import { blocksOverlap, dateOf, HOUR_HEIGHT, hourRange, monthKeys, periodKeys, periodTitle } from './calendarLogic';
 import { bookingLabel, startMinutes, statusLabel, timeLabel, toneOf } from './entries';
 

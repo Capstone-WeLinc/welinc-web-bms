@@ -21,7 +21,7 @@ import OperationsDashboard from './pages/operations/OperationsDashboard';
 import OperationsProfile from './pages/operations/OperationsProfile';
 import OperationsJobOrder from './pages/operations/OperationsJobOrder';
 import VehicleAvailability from './pages/admin/VehicleAvailability';
-import Reports from './pages/admin/Reports';
+import OldReportsRedirect from './components/dashboard/OldReportsRedirect';
 import AdminSalesReport from './pages/admin/AdminSalesReport';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import PostService from './pages/admin/PostService';
@@ -149,16 +149,7 @@ function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/admin/reports"
-          element={
-            <ProtectedRoute allowedRoles={['Administrator']}>
-              <Layout>
-                <Reports />
-              </Layout>
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/admin/reports" element={<OldReportsRedirect />} />
 
         <Route
           path="/admin/post-service"

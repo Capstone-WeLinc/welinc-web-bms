@@ -209,7 +209,7 @@ export default function CsDailySales() {
       .catch(() => { if (mounted) toast.error('Failed to load daily sales reports'); })
       .finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
-  }, [salesToken, salesOffset, salesLimit, rowsPerPage]);
+  }, [salesToken, salesOffset, salesLimit, rowsPerPage, today]);
 
   const paginatedRows = useMemo<TableRow[]>(() => [
     ...workRows.slice(pageStart, pageStart + rowsPerPage),

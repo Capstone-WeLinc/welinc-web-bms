@@ -1,7 +1,8 @@
 import { ClipboardList, Eye, Info, Pencil, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ScheduleEntry } from '../../../lib/types';
-import { formatScheduleAddress, parseScheduleTime, rescheduleReason, type ScheduleCrew } from '../ScheduleCalendar';
+import { type ScheduleCrew } from '../ScheduleCalendar';
+import { formatScheduleAddress, parseScheduleTime, rescheduleReason } from '../scheduleRules';
 
 const outlineButtonClass = 'inline-flex h-9 w-fit items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30';
 

@@ -12,7 +12,7 @@ import StatusBadge from '../../components/shared/StatusBadge';
 import PageHeader from '../../components/pageheader/Pageheader';
 import { ActionRow, SectionCard } from '../../components/shared/DashboardSections';
 import RefreshButton from '../../components/shared/RefreshButton';
-import { isPastScheduleTime } from '../../components/scheduling/ScheduleCalendar';
+import { isPastScheduleTime } from '../../components/scheduling/scheduleRules';
 
 const BOOKINGS_PATH = '/cs/bookings';
 const APPROVALS_PATH = '/cs/my-submissions';

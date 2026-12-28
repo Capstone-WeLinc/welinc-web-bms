@@ -14,8 +14,8 @@ import { useHelp } from './helpContext';
 export default function AboutPage() {
   const { user } = useApp();
   const help = useHelp();
-  const { pathname } = useLocation();
-  const page = pageFor(pathname);
+  const { pathname, search } = useLocation();
+  const page = pageFor(pathname, search);
   const [open, setOpen] = useState(false);
   const [announce, setAnnounce] = useState('');
   const autoTried = useRef<string | null>(null);

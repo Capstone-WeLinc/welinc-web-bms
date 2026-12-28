@@ -1,4 +1,3 @@
-import PageHeader from '../../components/pageheader/Pageheader';
 import ExportMenu from '../../components/ui/ExportMenu';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
@@ -19,6 +18,7 @@ import { formatRange as formatOperationalRange, monthLabel, vehiclePercent, type
 import type { AiInsightsResponse, ForecastDashboard, ForecastHorizon } from '../../components/reports/forecast/types';
 import { formatRange as formatForecastRange, horizonOptions } from '../../components/reports/forecast/format';
 import { toast } from '../../lib/toast';
+import type { ReportTab } from '../../lib/dashboardTabs';
 import { DayPicker, type DateRange } from 'react-day-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/Select';
 import {
@@ -41,7 +41,6 @@ import {
   Truck,
   Save,
   Package,
-  BarChart3,
   ChevronDown,
   UsersRound,
   AlertTriangle,
@@ -202,7 +201,15 @@ function getPresetRange(preset: RangePreset) {
   return { start: `${year}-01-01`, end: today };
 }
 
-export default function Reports() {
+/**
+ * The four reports, shown as tabs of the Admin Dashboard (spec bms/0076). `section` is the open
+ * one; filters and a generated forecast are kept while moving between report tabs.
+ */
+export default function Reports({ section: activeSection, registerRefresh }: {
+  section: ReportTab;
+  /** Hands the Dashboard's Refresh button what to reload. */
+  registerRefresh?: (refresh: () => Promise<void>) => void;
+}) {
   const { user } = useApp();
   // Spec bms/0036: the Daily and Monthly reports arrive counted from the analytics service;
   // the page no longer downloads every booking, assignment, job order, post-service record and sale.
@@ -230,8 +237,7 @@ export default function Reports() {
   const [operationalData, setOperationalData] = useState<{ report: OperationalReportData | null; snapshot: ResourcesSnapshotData | null }>({ report: null, snapshot: null });
   const handleOperationalData = useCallback((data: { report: OperationalReportData | null; snapshot: ResourcesSnapshotData | null }) => setOperationalData(data), []);
   const [forecastHorizon, setForecastHorizon] = useState<ForecastHorizon>('30days');
-  const [reportType, setReportType] = useState<'daily' | 'operational' | 'monthly' | 'forecast'>('daily');
-  const [activeSection, setActiveSection] = useState<'daily' | 'operational' | 'monthly' | 'forecast'>('daily');
+  const reportType = activeSection;
   // The Daily Report's bookings and payments come in one answer, as do the Monthly Report's trips and sales.
   const bookingLoadError = dailyError;
   const dailySalesLoadError = activeSection === 'monthly' ? monthlyError : dailyError;
@@ -253,7 +259,7 @@ export default function Reports() {
   const forecastHistory = getDefaultRange();
   const forecastInputsKey = JSON.stringify([forecastHistory.start, forecastHistory.end, forecastHorizon]);
   const previousForecastInputsKey = useRef(forecastInputsKey);
-  const previousReportType = useRef(reportType);
+  const previousReportType = useRef<ReportTab>('daily');
 
   useEffect(() => {
     void loadData();
@@ -270,8 +276,12 @@ export default function Reports() {
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
     // loadData reads no changing component values; this effect owns page refresh lifecycle.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    registerRefresh?.(async () => { await loadData(); setRefreshTick((tick) => tick + 1); });
+    // loadData reads no changing component values.
+  }, [registerRefresh]);
 
   useEffect(() => {
     if (reportType === 'monthly' && previousReportType.current !== 'monthly') {
@@ -953,13 +963,6 @@ export default function Reports() {
 
   return (
     <div className="space-y-6" ref={reportRef}>
-      <PageHeader
-        icon={BarChart3}
-        title="REPORTS"
-        subtitle={<>Analyze bookings, revenue, operational performance, and <span className="font-medium text-[#d4a72c]">AI demand forecasts</span>.</>}
-        subtitleClassName="mt-1 text-sm text-slate-500"
-      />
-
       {/* Filters: the date control matches what the open tab actually uses. The forecast tab has none. */}
       {activeSection !== 'forecast' && (
       <div role="group" aria-label="Report filters" className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200/70 bg-white p-3 shadow-sm">
@@ -997,32 +1000,6 @@ export default function Reports() {
         <div className="ml-auto">{reportActions}</div>
       </div>
       )}
-
-      <div className="flex flex-wrap items-center gap-3">
-      <nav aria-label="Report sections" className="flex w-fit max-w-full flex-wrap items-center gap-2 rounded-2xl border border-slate-200/70 bg-slate-50 p-2">
-        {([
-          { id: 'daily', label: 'Daily Report' },
-          { id: 'operational', label: 'Operational Report' },
-          { id: 'monthly', label: 'Monthly Report' },
-          { id: 'forecast', label: 'AI Demand Forecast' },
-        ] as const).map((section) => (
-          <button
-            key={section.id}
-            type="button"
-            aria-current={activeSection === section.id ? 'page' : undefined}
-            onClick={() => {
-              setActiveSection(section.id);
-              if (section.id === 'daily' || section.id === 'operational' || section.id === 'monthly') {
-                setReportType(section.id);
-              } else setReportType('forecast');
-            }}
-            className={`h-10 rounded-xl px-5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b0f4a]/30 ${activeSection === section.id ? 'bg-[#1a1f6e] text-white shadow-sm' : 'text-slate-700'}`}
-          >
-            {section.label}
-          </button>
-        ))}
-      </nav>
-      </div>
 
       {activeSection === 'daily' ? (
         <DailyReportLayout

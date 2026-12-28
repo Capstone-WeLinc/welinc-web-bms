@@ -15,7 +15,10 @@ test('every role gets at most four steps, each with a known id', () => {
 });
 
 test('a step opens a page that ticks that same step', () => {
-  for (const role of ROLES) for (const step of stepsFor(role)) assert.equal(stepForPath(role, step.to), step.id, `${role} ${step.id}`);
+  for (const role of ROLES) for (const step of stepsFor(role)) {
+    const [pathname, query = ''] = step.to.split('?');
+    assert.equal(stepForPath(role, pathname, query), step.id, `${role} ${step.id}`);
+  }
 });
 
 test('a page ticks only the steps its role has', () => {
