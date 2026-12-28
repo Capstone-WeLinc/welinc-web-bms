@@ -23,7 +23,7 @@ const screens: Record<keyof typeof accounts, Screen[]> = {
     { label: 'Vehicle & Team Availability', path: '/admin/vehicle-availability' },
     { label: 'Post-Service', path: '/admin/post-service' },
     { label: 'Sales Report', path: '/admin/sales-report' },
-    { label: 'Analytics & AI', path: '/admin/reports' },
+    { label: 'Dashboard reports', path: '/admin/dashboard?tab=daily' },
   ],
   cs: [
     { label: 'Dashboard', path: '/cs/dashboard' },

@@ -14,7 +14,8 @@ import StatusBadge from '../../components/shared/StatusBadge';
 import KPICard from '../../components/shared/KpiCard';
 import { Dialog, DialogContent } from '../../components/ui/Dialog';
 import { usePostServicePage, type PostServiceTab } from '../../lib/post-service-page';
-import { getCustomerServiceStatus, PostServiceDetails, type CustomerServiceBooking } from '../customerservice/CsPostService';
+import { PostServiceDetails, type CustomerServiceBooking } from '../customerservice/CsPostService';
+import { getCustomerServiceStatus } from '../../lib/postService';
 
 /**
  * Admin's Post-Service page. Spec bms/0039: Customer Service verifies and finalizes the records;

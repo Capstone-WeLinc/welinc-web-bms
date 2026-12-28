@@ -20,7 +20,8 @@ import {
   CheckCircle2,
   TriangleAlert,
 } from 'lucide-react';
-import { BookingCostSummary, buildCostLines, loadMaterialPrices } from '../../components/booking/CostSummary';
+import { BookingCostSummary } from '../../components/booking/CostSummary';
+import { buildCostLines, loadMaterialPrices } from '../../components/booking/costLines';
 import { toast } from '../../lib/toast';
 import { exportReportPdf } from '../../lib/documents/reportExport';
 import { useApp } from '../../contexts/AppContext';

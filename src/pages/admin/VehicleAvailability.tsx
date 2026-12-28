@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Eye, Gauge, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX } from 'lucide-react';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { DatePicker } from '../../components/ui/DatePicker';
+import { getLicenseExpiryStatus } from '../../lib/licenseExpiry';
 import { api } from '../../lib/api';
 import { formatPhoneLocal } from '../../lib/phone';
 import type { CrewAvailabilityWeekday, CrewStatus, CrewWeeklyAvailability, Driver, Helper, Vehicle, VehicleStatus } from '../../lib/types';
@@ -775,9 +776,14 @@ function VehicleDetails({
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  // The list refreshes this object often; the details only reload when another truck is opened.
+  const latestVehicle = useRef(vehicle);
+  latestVehicle.current = vehicle;
+  const vehicleId = vehicle?.id;
 
   useEffect(() => {
-    if (!vehicle) { setDetails(null); return; }
+    const vehicle = latestVehicle.current;
+    if (!vehicleId || !vehicle) { setDetails(null); return; }
     let active = true;
     setDetails(vehicle);
     setLoading(true);
@@ -787,7 +793,7 @@ function VehicleDetails({
       .catch((error) => { console.error('Failed to load vehicle details', error); if (active) setFailed(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [vehicle?.id, retry]);
+  }, [vehicleId, retry]);
 
   const status = details ? getDisplayVehicleStatus(details) : 'Available';
   const isVan = /van|l300/i.test(details?.truckTypeId || details?.type || '');
@@ -1133,22 +1139,6 @@ function formatDriverModalDate(value?: string | null) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Not recorded';
   return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(date);
-}
-
-export function getLicenseExpiryStatus(value?: string | null): 'Valid' | 'Expiring soon' | 'Expired' | null {
-  if (!value) return null;
-  const expiry = new Date(value);
-  if (Number.isNaN(expiry.getTime())) return null;
-  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const toManilaDay = (date: Date) => {
-    const parts = formatter.formatToParts(date);
-    const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(item => item.type === type)?.value || 0);
-    return Date.UTC(part('year'), part('month') - 1, part('day'));
-  };
-  const daysUntilExpiry = Math.floor((toManilaDay(expiry) - toManilaDay(new Date())) / 86_400_000);
-  if (daysUntilExpiry < 0) return 'Expired';
-  if (daysUntilExpiry <= 30) return 'Expiring soon';
-  return 'Valid';
 }
 
 function HelperDetails({ helper, truck, onClose }: { helper: Helper | null; truck: VehicleAvailabilityRecord | null; onClose: () => void }) {

@@ -10,7 +10,8 @@ import WeeklyJobVolumeChart, { type WeeklyVolumePoint } from '../../components/o
 import PageHeader from '../../components/pageheader/Pageheader';
 import { ActionRow, ScheduleJobRow, SectionCard } from '../../components/shared/DashboardSections';
 import RefreshButton from '../../components/shared/RefreshButton';
-import { isPastScheduleTime, manilaNow, parseScheduleTime, ScheduleStatusBadge, toDateKey } from '../../components/scheduling/ScheduleCalendar';
+import { ScheduleStatusBadge } from '../../components/scheduling/ScheduleCalendar';
+import { isPastScheduleTime, manilaNow, parseScheduleTime, toDateKey } from '../../components/scheduling/scheduleRules';
 
 const SCHEDULING_PATH = '/operations/scheduling';
 const JOB_ORDER_PATH = '/operations/job-order';

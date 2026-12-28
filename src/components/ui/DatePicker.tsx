@@ -89,7 +89,7 @@ export function DatePicker({ id, value, onChange, min, max, placeholder = 'Selec
   }, [open, placement, inlineAbove, popover]);
 
   useEffect(() => {
-    if (open) setMonth(selected ?? minDate ?? new Date());
+    if (open) setMonth(fromIso(value) ?? fromIso(min ?? '') ?? new Date());
   }, [open, value, min]);
 
   const calendar = (

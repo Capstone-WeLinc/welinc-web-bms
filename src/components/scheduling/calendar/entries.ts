@@ -1,5 +1,5 @@
 import type { ScheduleEntry } from '../../../lib/types';
-import { needsReschedule, parseScheduleTime } from '../ScheduleCalendar';
+import { needsReschedule, parseScheduleTime } from '../scheduleRules';
 
 export type StatusKey = 'assigned' | 'intransit' | 'unassigned' | 'reschedule';
 

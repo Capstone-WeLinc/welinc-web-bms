@@ -20,7 +20,7 @@ export default function HelpProvider({ children }: { children: ReactNode }) {
   const { user } = useApp();
   const userId = user?.id ? String(user.id) : null;
   const role = user?.role ?? null;
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [loaded, setLoaded] = useState<{ userId: string | null; status: Status; progress: HelpProgress }>({ userId: null, status: 'loading', progress: EMPTY_PROGRESS });
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [welcomeAutoOpened, setWelcomeAutoOpened] = useState(false);
@@ -49,9 +49,9 @@ export default function HelpProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (lastPathname.current !== pathname) { lastPathname.current = pathname; setWelcomeAutoOpened(false); }
     if (status !== 'ready') return;
-    const step = stepForPath(role, pathname);
+    const step = stepForPath(role, pathname, search);
     if (step && !progress.stepsDone.includes(step)) record({ stepDone: step });
-  }, [pathname, status, role, progress.stepsDone, record]);
+  }, [pathname, search, status, role, progress.stepsDone, record]);
 
   // Getting started opens by itself once per tab session, when the first page has had a moment to show.
   useEffect(() => {

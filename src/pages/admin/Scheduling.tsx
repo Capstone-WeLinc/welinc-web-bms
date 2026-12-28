@@ -29,7 +29,8 @@ import { Label } from '../../components/ui/Label';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/Dropdown';
 import { useVmmsImpactMap } from '../../lib/vmms-impacts';
-import ScheduleCalendar, { DeliveryTypeBadge, formatScheduleAddress, needsReschedule, rescheduleReason, ScheduleStatusBadge, toDateKey, type MaintenanceBlock, type ScheduleCrew } from '../../components/scheduling/ScheduleCalendar';
+import ScheduleCalendar, { DeliveryTypeBadge, ScheduleStatusBadge, type ScheduleCrew } from '../../components/scheduling/ScheduleCalendar';
+import { formatScheduleAddress, needsReschedule, rescheduleReason, toDateKey, type MaintenanceBlock } from '../../components/scheduling/scheduleRules';
 
 
 const GARAGES = ['Manila Hub', 'QC Depot', 'Cavite Branch', 'Laguna Branch'];
@@ -263,13 +264,15 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
   const location = useLocation();
   const navigate = useNavigate();
   const assignBookingId = (location.state as { assignBookingId?: string } | null)?.assignBookingId;
+  const openAssignRef = useRef(openAssign);
+  openAssignRef.current = openAssign;
   useEffect(() => {
     if (!assignBookingId) return;
     const entry = schedules.find(schedule => schedule.id === assignBookingId);
     if (!entry) return;
     navigate(location.pathname, { replace: true, state: null });
-    openAssign(entry);
-  }, [assignBookingId, schedules]);
+    openAssignRef.current(entry);
+  }, [assignBookingId, schedules, navigate, location.pathname]);
 
   // A notification names its booking (spec bms/0021): list it and highlight its row, without opening it
   const [highlight, setHighlight] = useState('');
@@ -292,17 +295,18 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
 
   // A truck or crew member is only taken on the dates they're booked, and can take a
   // second job that day when the times and distance allow it. The backend decides this.
+  const assignTargetId = assignTarget?.id;
   useEffect(() => {
-    if (!assignTarget) return;
+    if (!assignTargetId) return;
     let cancelled = false;
     setResourceTiming(null);
     setTimingCheckFailed(false);
     setTravelConfirmed(false);
-    api.get<ResourceTiming>(`/scheduling/${assignTarget.id}/resource-timing`)
+    api.get<ResourceTiming>(`/scheduling/${assignTargetId}/resource-timing`)
       .then(({ data }) => { if (!cancelled) setResourceTiming(data); })
       .catch(() => { if (!cancelled) setTimingCheckFailed(true); });
     return () => { cancelled = true; };
-  }, [assignTarget?.id]);
+  }, [assignTargetId]);
 
   const assignTargetDate = assignTarget?.date;
   useEffect(() => {
@@ -399,34 +403,6 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
     }
   }
 
-  async function refreshVehicles() {
-    try {
-      const response = await api.get<ApiVehicle[]>('/bms/config/vehicles');
-      setVehicles(response.data.map((vehicle) => ({
-        id: vehicle.id,
-        plate: vehicle.plateNumber || vehicle.plate || '',
-        alias: vehicle.alias || vehicle.plateNumber || vehicle.plate || '',
-        brand: vehicle.brand || '',
-        model: vehicle.model || '',
-        type: vehicle.type || 'Truck',
-        year: vehicle.year || 2020,
-        capacity: vehicle.capacity || '',
-        color: vehicle.color || 'White',
-        fuel: vehicle.fuel || 'Diesel',
-        status: mapVehicleStatus(vehicle.status),
-        isInTransit: Boolean((vehicle as { isInTransit?: boolean }).isInTransit),
-        inTransitBookingUuid: (vehicle as { inTransitBookingUuid?: string | null }).inTransitBookingUuid ?? null,
-        requiredHelpers: vehicle.requiredHelpers || 1,
-        mileage: vehicle.mileage || 0,
-        lastMaintenance: vehicle.lastMaintenance || '',
-        nextMaintenance: vehicle.nextMaintenance || '',
-        driverId: vehicle.driverId || null,
-        garage: vehicle.garage || '',
-      })));
-    } catch (error) {
-      console.error('Failed to load vehicles', error);
-    }
-  }
 
   async function refreshGarages() {
     try {
@@ -453,6 +429,35 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
     }
   }
 
+  const refreshVehicles = useCallback(async () => {
+    try {
+      const response = await api.get<ApiVehicle[]>('/bms/config/vehicles');
+      setVehicles(response.data.map((vehicle) => ({
+        id: vehicle.id,
+        plate: vehicle.plateNumber || vehicle.plate || '',
+        alias: vehicle.alias || vehicle.plateNumber || vehicle.plate || '',
+        brand: vehicle.brand || '',
+        model: vehicle.model || '',
+        type: vehicle.type || 'Truck',
+        year: vehicle.year || 2020,
+        capacity: vehicle.capacity || '',
+        color: vehicle.color || 'White',
+        fuel: vehicle.fuel || 'Diesel',
+        status: mapVehicleStatus(vehicle.status),
+        isInTransit: Boolean((vehicle as { isInTransit?: boolean }).isInTransit),
+        inTransitBookingUuid: (vehicle as { inTransitBookingUuid?: string | null }).inTransitBookingUuid ?? null,
+        requiredHelpers: vehicle.requiredHelpers || 1,
+        mileage: vehicle.mileage || 0,
+        lastMaintenance: vehicle.lastMaintenance || '',
+        nextMaintenance: vehicle.nextMaintenance || '',
+        driverId: vehicle.driverId || null,
+        garage: vehicle.garage || '',
+      })));
+    } catch (error) {
+      console.error('Failed to load vehicles', error);
+    }
+  }, []);
+
   useEffect(() => {
     refreshVehicles();
     void refreshCrew();
@@ -468,7 +473,7 @@ export default function Scheduling({ canAssign = true }: { canAssign?: boolean }
       window.removeEventListener('focus', refresh);
       window.clearInterval(refreshId);
     };
-  }, [refreshCrew]);
+  }, [refreshCrew, refreshVehicles]);
 
 
   const currentVehicle = vehicles.find(v => v.id === selectedVehicle);
