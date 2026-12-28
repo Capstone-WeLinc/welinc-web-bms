@@ -1,17 +1,17 @@
-import { mockCors,refreshAnswer } from './session-fixture';
+import { mockCors,refreshAnswer, helpOff } from './session-fixture';
 import { expect,test,type Page } from '@playwright/test';
 async function openForecast(page:Page){
   await page.clock.setFixedTime(new Date('2026-11-10T04:00:00Z'));
   await page.route('https://fonts.googleapis.com/**',route=>route.fulfill({body:''}));
   await page.route(url=>url.pathname.startsWith('/bms/')||url.pathname.startsWith('/auth/'),async route=>{
     const path=new URL(route.request().url()).pathname.replace(/^\/bms(?=\/(?!config))/,'');
+    if (path.endsWith('/help')) return route.fulfill(helpOff);
     if(path==='/session/refresh')return route.fulfill({headers:mockCors,json:refreshAnswer});
     if(path==='/session/status')return route.fulfill({headers:mockCors,json:{sessionExpiresAt:refreshAnswer.sessionExpiresAt}});
     if(path==='/approvals/counts')return route.fulfill({headers:mockCors,json:{total:0}});
     return route.fulfill({headers:mockCors,json:route.request().method()==='GET'?[]:{}});
   });
-  await page.goto('/admin/reports',{waitUntil:'domcontentloaded'});
-  await page.getByRole('button',{name:'AI Demand Forecast',exact:true}).click();
+  await page.goto('/admin/dashboard?tab=forecast', { waitUntil: 'domcontentloaded' });
   return page.getByRole('combobox',{name:'Search forecast periods'});
 }
 test('typing filters the forecast periods and Enter picks the match',async({page})=>{

@@ -16,16 +16,6 @@ export interface User {
   initials: string;
 }
 
-export interface UserActivityLog {
-  id: string;
-  action: string;
-  type?: string;
-  deviceInfo?: string | null;
-  location?: string | null;
-  ipAddress?: string | null;
-  createdAt: string;
-}
-
 export type BookingStatus =
   | 'For Plotting'
   | 'Confirmed'

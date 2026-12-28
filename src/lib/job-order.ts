@@ -3,8 +3,6 @@ import { api } from './api';
 import type { JobOrder } from './types';
 import { eligibleJobOrderRows } from './job-order-eligibility';
 
-type NewJobOrder = Pick<JobOrder, 'bookingId' | 'bookingNo' | 'client' | 'serviceDate' | 'truck' | 'team' | 'totalAmount' | 'paymentStatus' | 'status'>;
-
 export function normalizeApiJobOrders(value: unknown): JobOrder[] {
   if (!Array.isArray(value)) return [];
   return value.map((item: ApiJobOrder) => ({
@@ -42,9 +40,4 @@ export async function withPostService<T extends { booking?: { id: string; status
     const outcome = byBooking.get(order.bookingId);
     return outcome ? { ...order, totalAmount: String(outcome.amount ?? 0), paymentStatus: outcome.paymentStatus } : order;
   });
-}
-
-export async function createJobOrder(input: NewJobOrder): Promise<JobOrder> {
-  const { data } = await api.post<JobOrder>('/job-order', input);
-  return data;
 }

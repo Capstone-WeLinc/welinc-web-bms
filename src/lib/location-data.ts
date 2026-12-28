@@ -24,9 +24,6 @@ export const DELIVERY_CATEGORY_DEFS: DeliveryCategoryDef[] = [
   { code: 'SS',  label: 'South to South',              pickupArea: 'Cavite', deliveryArea: 'Batangas' },
 ];
 
-// Legacy list kept for backward compat
-export const DELIVERY_CATEGORIES = DELIVERY_CATEGORY_DEFS.map(d => `${d.code} – ${d.label}`);
-
 export interface AreaData {
   cities: string[];
   barangaysByCity: Record<string, string[]>;

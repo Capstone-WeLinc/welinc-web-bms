@@ -72,10 +72,3 @@ export function useSystemRoleLabel(): (system: string, role: string) => string {
   const current = useSyncExternalStore(subscribe, () => names, () => names);
   return (system: string, role: string) => current.get(nameKey(system, role)) ?? titleCase(role);
 }
-
-/** Test seam: sets the names as if the catalog had answered (`SYSTEM:CODE` keys), or clears them. */
-export function setRoleNamesForTest(next: Record<string, string> | null): void {
-  names = new Map(Object.entries(next ?? {}));
-  readAt = next ? Date.now() : 0;
-  emit();
-}

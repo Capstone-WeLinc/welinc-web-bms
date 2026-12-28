@@ -17,15 +17,7 @@ import {
   CheckCheck,
   SquareActivity,
   Settings2,
-  WalletCards,
 } from 'lucide-react';
-
-export interface JwtPayload {
-  sub: string;
-  email: string;
-  roles: { role: string; system: string }[];
-  exp?: number;
-}
 
 export type UserRole = 'Administrator' | 'Operations' | 'Customer Service';
 
@@ -81,6 +73,7 @@ export function getNavItems(role: UserRole): NavEntry[] {
             { label: 'User Accounts', path: `${import.meta.env.VITE_PORTAL_URL}/admin/people?system=BMS`, icon: Users },
             { label: 'Team Management', path: '/admin/crew', icon: UserCheck },
             { label: 'Activity Logs', path: '/admin/activity-logs', icon: SquareActivity },
+            { label: 'Sales Report', path: '/admin/sales-report', icon: Banknote },
           ],
         },
         {
@@ -95,11 +88,6 @@ export function getNavItems(role: UserRole): NavEntry[] {
             { label: 'Job Order', path: '/admin/job-order', icon: ClipboardList },
             { label: 'Vehicle & Team Availability', path: '/admin/vehicle-availability', icon: UserCheck },
             { label: 'Post-Service', path: '/admin/post-service', icon: UserIcon },
-          ],
-        },
-        {
-          type: 'section', label: 'Reports & Analytics', icon: WalletCards, items: [
-            { label: 'Sales Report', path: '/admin/sales-report', icon: Banknote },
           ],
         },
       ];

@@ -1,6 +1,6 @@
-import { mockCors } from './session-fixture';
+import { mockCors, helpOff } from './session-fixture';
 import { refreshAnswer } from './session-fixture';
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 
 
 const MONTHS = ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
@@ -39,6 +39,7 @@ async function openReport(page: Page, mocks: Mocks) {
       if (mocks.snapshotHandler) return mocks.snapshotHandler(route, mocks.snapshot.length);
       return route.fulfill({headers: mockCors, json: SNAPSHOT });
     }
+    if (path.endsWith('/help')) return route.fulfill(helpOff);
     if (path === '/session/refresh') return route.fulfill({headers: mockCors,json:refreshAnswer});
     if (path === '/session/status') return route.fulfill({headers: mockCors,json:{sessionExpiresAt:refreshAnswer.sessionExpiresAt}});
     if (path === '/auth/me') {
@@ -50,8 +51,7 @@ async function openReport(page: Page, mocks: Mocks) {
     return route.fulfill({headers: mockCors, json: [] });
   });
   await page.route('https://fonts.googleapis.com/**', route=>route.fulfill({body:''}));
-  await page.goto('/admin/reports',{waitUntil:'domcontentloaded'});
-  await page.getByRole('button', { name: 'Operational Report' }).click();
+  await page.goto('/admin/dashboard?tab=operational', { waitUntil: 'domcontentloaded' });
   return page.getByTestId('operational-report');
 }
 
