@@ -81,13 +81,13 @@ function statusReason(item: FlowEOutboxItem): { title: string; text: string } {
   const error = item.lastError?.replace(UUID, 'vehicle').trim();
   switch (item.status) {
     case 'DELIVERED':
-      return { title: 'Delivered', text: 'VMMS accepted this summary. No maintenance approval is implied.' };
+      return { title: 'Delivered', text: 'VMMMS accepted this summary. No maintenance approval is implied.' };
     case 'PENDING':
-      return { title: 'Pending', text: item.nextAttemptAt ? `Waiting to be sent to VMMS. Next attempt: ${formatTimestamp(item.nextAttemptAt)}.` : 'Waiting to be sent to VMMS.' };
+      return { title: 'Pending', text: item.nextAttemptAt ? `Waiting to be sent to VMMMS. Next attempt: ${formatTimestamp(item.nextAttemptAt)}.` : 'Waiting to be sent to VMMMS.' };
     case 'BLOCKED':
-      return { title: 'Blocked', text: item.blockReason?.trim() || 'This summary is held and has not been sent to VMMS.' };
+      return { title: 'Blocked', text: item.blockReason?.trim() || 'This summary is held and has not been sent to VMMMS.' };
     default:
-      return { title: 'Failed', text: error || (item.lastStatusCode ? `VMMS did not accept this summary (response ${item.lastStatusCode}).` : 'Delivery to VMMS failed.') };
+      return { title: 'Failed', text: error || (item.lastStatusCode ? `VMMMS did not accept this summary (response ${item.lastStatusCode}).` : 'Delivery to VMMMS failed.') };
   }
 }
 
