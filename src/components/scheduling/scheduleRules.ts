@@ -36,14 +36,6 @@ export function parseScheduleTime(value?: string) {
   return { minutes: hour24 * 60 + Number(match[2]), label: `${hour24 % 12 || 12}:${match[2]} ${hour24 >= 12 ? 'PM' : 'AM'}` };
 }
 
-
-/** True when a booking's service date is already behind us (Manila calendar). */
-export function isPastScheduleDate(date: string | null | undefined) {
-  const key = toDateKey(date);
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  return Boolean(key) && key < today;
-}
-
 const MANILA_CLOCK = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });

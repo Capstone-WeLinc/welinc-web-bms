@@ -29,7 +29,6 @@ export function formatDate(value?: string | null, options: { weekday?: boolean; 
   return date.toLocaleDateString('en-PH', { ...(options.weekday ? { weekday: 'short' as const } : {}), month: 'short', day: 'numeric', ...(options.year ? { year: 'numeric' as const } : {}) });
 }
 export const formatRange = (start: string, end: string) => (start === end ? formatDate(start) : `${formatDate(start)} – ${formatDate(end)}`);
-export const formatMonth = (month: string) => new Date(`${month}-01T00:00:00`).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' });
 
 /** Forecast period options. ("Next month" was removed from the list; the horizon type still accepts it.) */
 export function horizonOptions(): { id: ForecastHorizon; label: string }[] {
@@ -42,5 +41,3 @@ export function horizonOptions(): { id: ForecastHorizon; label: string }[] {
 
 /** Every chart in the module uses this box, so all charts share the same size. */
 export const CHART_BOX = 'h-[300px] w-full min-w-0';
-/** Two equal columns: charts are always paired side by side at the same width. */
-export const PAIR_GRID = 'grid grid-cols-1 items-stretch gap-5 xl:grid-cols-2';
