@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockCors, refreshAnswer } from './session-fixture';
+import { mockCors, refreshAnswer, helpOff } from './session-fixture';
 
 async function mockCustomerServiceApi(page: Page) {
   const uiCors = { ...mockCors, 'access-control-allow-origin': 'http://localhost:8004' };
@@ -10,6 +10,7 @@ async function mockCustomerServiceApi(page: Page) {
     const path = new URL(request.url()).pathname;
     if (request.method() === 'OPTIONS') return route.fulfill({ headers: uiCors, status: 204 });
 
+    if (path.endsWith('/help')) return route.fulfill(helpOff);
     if (path === '/bms/session/refresh') {
       return route.fulfill({
         headers: uiCors,
@@ -43,7 +44,7 @@ async function mockCustomerServiceApi(page: Page) {
   });
 }
 
-test('CS weekly bookings graph uses a left-aligned Inter title and fits desktop and phone widths', async ({ page }, testInfo) => {
+test('CS weekly bookings graph uses a left-aligned IBM Plex title and fits desktop and phone widths', async ({ page }, testInfo) => {
   await mockCustomerServiceApi(page);
   await page.goto('/cs/dashboard', { waitUntil: 'domcontentloaded' });
 
@@ -63,7 +64,7 @@ test('CS weekly bookings graph uses a left-aligned Inter title and fits desktop 
     return { fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight, lineHeight: style.lineHeight, color: style.color, textAlign: style.textAlign };
   });
   expect(titleTypography).toEqual(actionTypography);
-  expect(titleTypography.fontFamily).toContain('Inter');
+  expect(titleTypography.fontFamily).toContain('IBM Plex Sans');
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     await page.setViewportSize(viewport);

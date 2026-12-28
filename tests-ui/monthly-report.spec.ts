@@ -1,4 +1,4 @@
-import { mockCors } from './session-fixture';
+import { mockCors, helpOff } from './session-fixture';
 import { refreshAnswer } from './session-fixture';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -11,24 +11,38 @@ const BOOKINGS = [
   { id: 'c1', bookingNo: 'C1', client: 'Client', service: 'Lipat Bahay', date: '2026-11-03', status: 'Cancelled', amount: 0 },
   { id: 'c2', bookingNo: 'C2', client: 'Client', service: 'Lipat Bahay', date: '2026-11-04', status: 'Cancelled', amount: 0 },
 ];
-const SALES = [{ id: 's1', date: '2026-10-15', bookingNo: 'OCT-0', status: 'Submitted', gcashPayment: 5950, totalDailySales: 5950 }];
+/** GET /reports/monthly: the server counts trips, statuses and verified sales (spec bms/0036). */
+function monthlyAnswer(bookings: { service: string; date: string; status: string }[]) {
+  const trips = bookings.filter((b) => b.status !== 'Cancelled' && b.date <= '2026-11-10');
+  const count = (values: string[]) => values.reduce<Record<string, number>>((all, value) => ({ ...all, [value]: (all[value] ?? 0) + 1 }), {});
+  const sale = { revenue: 5950, cash: 0, bdo: 0, gcash: 5950, xendit: 0, paidTrips: 1 };
+  return {
+    trips: {
+      byMonth: count(trips.map((b) => b.date.slice(0, 7))),
+      total: trips.length,
+      upcoming: bookings.filter((b) => b.status !== 'Cancelled' && b.date > '2026-11-10').length,
+      byService: Object.entries(count(trips.map((b) => b.service))).map(([name, value]) => ({ name, value })),
+    },
+    statuses: Object.entries(count(bookings.map((b) => b.status))).map(([status, total]) => ({ status, count: total })),
+    sales: { byMonth: [{ month: '2026-10', ...sale }], total: sale },
+  };
+}
 
 async function openMonthly(page: Page, extraBookings: object[] = []) {
   await page.clock.setFixedTime(new Date('2026-11-10T04:00:00Z'));
   await page.route((url) => url.pathname.startsWith('/bms/') || url.pathname.startsWith('/auth/'), async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^\/bms(?=\/(?!config))/, '');
+    if (path.endsWith('/help')) return route.fulfill(helpOff);
     if (path === '/session/refresh') return route.fulfill({headers: mockCors,json:refreshAnswer});
     if (path === '/session/status') return route.fulfill({headers: mockCors,json:{sessionExpiresAt:refreshAnswer.sessionExpiresAt}});
     if (path === '/auth/me') return route.fulfill({headers: mockCors, json: { id: 'admin-1', name: 'Admin', username: 'admin', email: 'admin@example.test', isActive: true, roles: [{ role: 'ADMIN', system: 'BMS' }], createdAt: '2026-01-01', deletionRequestStatus: 'NONE' } });
-    if (path === '/booking') return route.fulfill({headers: mockCors, json: [...BOOKINGS, ...extraBookings] });
-    if (path === '/daily-sales') return route.fulfill({headers: mockCors, json: SALES });
+    if (path === '/reports/monthly') return route.fulfill({headers: mockCors, json: monthlyAnswer([...BOOKINGS, ...extraBookings as typeof BOOKINGS]) });
     if (path === '/approvals/counts') return route.fulfill({headers: mockCors, json: { total: 0 } });
     if (route.request().method() !== 'GET') return route.fulfill({headers: mockCors, json: {} });
     return route.fulfill({headers: mockCors, json: [] });
   });
   await page.route('https://fonts.googleapis.com/**', route=>route.fulfill({body:''}));
-  await page.goto('/admin/reports',{waitUntil:'domcontentloaded'});
-  await page.getByRole('button', { name: 'Monthly Report' }).click();
+  await page.goto('/admin/dashboard?tab=monthly', { waitUntil: 'domcontentloaded' });
   return page.getByTestId('monthly-report');
 }
 
@@ -63,7 +77,7 @@ test('cards show the figures, the month in progress and the booking status count
 
   const status = report.getByTestId('booking-status-card');
   await expect(status.getByText(/All bookings, including cancelled/)).toHaveCount(0);
-  await expect(status.locator('li')).toHaveText([/For plotting\s*72/, /For verification\s*0/, /Assigned\s*0/, /Rescheduled\s*0/, /Completed\s*0/, /Cancelled\s*2/]);
+  await expect(status.locator('li')).toHaveText([/For plotting\s*72/, /For verification\s*0/, /Assigned\s*0/, /Needs reschedule\s*0/, /Rescheduled\s*0/, /Completed\s*0/, /Cancelled\s*2/]);
 
   await expect(report.getByTestId('payment-card')).toContainText(/GCash\s*₱5,950.00\s*· 100%/);
   await expect(report.getByTestId('month-table').getByText('In progress')).toHaveCount(1);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockCors, refreshAnswer } from './session-fixture';
+import { mockCors, refreshAnswer, helpOff } from './session-fixture';
 
 const bookingId = 'booking-flow-a-1';
 const reason = 'Truck TEST-001 is under repair in VMMMS.';
@@ -28,6 +28,7 @@ async function mockApi(page: Page, role = 'ADMIN', vehicleStatus = () => 'AVAILA
     const url = new URL(request.url());
     const path = url.pathname;
     if (request.method() === 'OPTIONS') return route.fulfill({ headers: cors, status: 204 });
+    if (path.endsWith('/help')) return route.fulfill(helpOff);
     if (path === '/bms/session/refresh') {
       return route.fulfill({
         headers: cors,
@@ -127,11 +128,11 @@ test('availability polling refreshes status and preserves the selected page and 
   });
 
   await page.goto('/admin/vehicle-availability', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('combobox', { name: 'Filter by garage' })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Filter by garage' }).click();
-  await page.getByRole('option', { name: 'Test Garage', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Filter by truck type' }).click();
-  await page.getByRole('option', { name: 'Truck', exact: true }).click();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  const filters = page.getByRole('dialog', { name: 'Filter options' });
+  await filters.locator('label', { hasText: 'Garage' }).locator('select').selectOption('Test Garage');
+  await filters.locator('label', { hasText: 'Truck type' }).locator('select').selectOption('Truck');
+  await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Search vehicles...' }).fill('Truck');
   await page.clock.fastForward(300);
   await expect(page.getByRole('button', { name: 'Go to page 2' })).toBeVisible();
@@ -182,8 +183,8 @@ test('customer-service booking rows show the persisted Needs Reschedule status',
   const safeCsRow = page.locator('tr').filter({ hasText: 'BN-FLOW-A-SAFE' });
   await expect(affectedCsRow.getByText('Needs Reschedule', { exact: true })).toBeVisible();
   await expect(safeCsRow.getByText('Needs Reschedule', { exact: true })).toHaveCount(0);
-  await page.getByRole('combobox', { name: 'Filter by status' }).click();
-  await page.getByRole('option', { name: 'Needs Reschedule', exact: true }).click();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('group', { name: 'Filter by status' }).getByText('Needs Reschedule', { exact: true }).click();
   await expect(safeCsRow).toHaveCount(0);
   await expect(page.getByRole('row', { name: /BN-FLOW-A Flow A Test Client/ })).toBeVisible();
 });
@@ -192,19 +193,18 @@ test('Operations Scheduling shows and filters Needs Reschedule without treating 
   await mockApi(page, 'OPERATIONS');
   await page.goto('/operations/scheduling', { waitUntil: 'domcontentloaded' });
   const row = page.locator('tr').filter({ hasText: 'BN-FLOW-A' });
-  await expect(row.getByText('Needs Reschedule', { exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Filter by status' }).click();
-  await page.getByRole('option', { name: 'Needs Reschedule', exact: true }).click();
+  await expect(row.getByText('Needs reschedule', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  const statuses = page.getByRole('group', { name: 'Filter by status' });
+  await statuses.getByText('Needs reschedule', { exact: true }).click();
   await expect(row).toBeVisible();
-  await page.getByRole('combobox', { name: 'Filter by status' }).click();
-  await page.getByRole('option', { name: 'Unassigned', exact: true }).click();
+  await statuses.getByText('Unassigned', { exact: true }).click();
   await expect(page.getByText('No schedules found', { exact: true })).toBeVisible();
 });
 
-test('Operations Job Order row shows Pending and the linked booking reschedule status', async ({ page }) => {
+test('Operations Job Order hides the order of a booking waiting to be rescheduled', async ({ page }) => {
   await mockApi(page, 'OPERATIONS');
   await page.goto('/operations/job-order', { waitUntil: 'domcontentloaded' });
-  const row = page.locator('tr').filter({ hasText: 'JO-FLOW-A' });
-  await expect(row.getByText('Pending', { exact: true })).toBeVisible();
-  await expect(row.getByText('Needs Reschedule', { exact: true })).toHaveAttribute('title', reason);
+  await expect(page.getByText('No job orders found.', { exact: true })).toBeVisible();
+  await expect(page.locator('tr').filter({ hasText: 'JO-FLOW-A' })).toHaveCount(0);
 });
