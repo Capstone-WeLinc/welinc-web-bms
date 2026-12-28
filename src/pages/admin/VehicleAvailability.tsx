@@ -1,3 +1,4 @@
+import VehicleUtilizationTab from '../../components/availability/VehicleUtilizationTab';
 import { RepairPanel } from '../../components/shared/Repairs';
 import * as Tabs from '@radix-ui/react-tabs';
 import type { ApiCrew } from '../../lib/api-shapes';
@@ -5,8 +6,7 @@ import { FilterChoice, FilterPanel, FilterSection, FilterSelect } from '../../co
 import PageHeader from '../../components/pageheader/Pageheader';
 import CardPagination from '../../components/ui/CardPagination';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Eye, Gauge, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX } from 'lucide-react';
+import { AlertCircle, BusFront, CalendarDays, CheckCircle2, CloudOff, Eye, Info, MapPinned, Search, Truck, User, UserCheck, UserRoundX } from 'lucide-react';
 import ModalHeader from '../../components/ui/ModalHeader';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { getLicenseExpiryStatus } from '../../lib/licenseExpiry';
@@ -200,7 +200,6 @@ function availableDaysText(weekdays?: CrewWeeklyAvailability, isSet?: boolean) {
 }
 
 export default function VehicleAvailability() {
-  const navigate = useNavigate();
   const { user } = useApp();
   const [vehicles, setVehicles] = useState<VehicleAvailabilityRecord[]>([]);
   const [vehiclesLoading, setVehiclesLoading] = useState(true);
@@ -230,12 +229,6 @@ export default function VehicleAvailability() {
   const [viewDriver, setViewDriver] = useState<Driver | null>(null);
   const [viewHelper, setViewHelper] = useState<Helper | null>(null);
   const canOpenUtilization = user?.role === 'Administrator' || user?.role === 'Operations';
-
-  const openUtilizationSummary = (vehicle: VehicleAvailabilityRecord) => {
-    setViewVehicle(null);
-    const path = user?.role === 'Operations' ? '/operations/vmms-utilization' : '/admin/vmms-utilization';
-    navigate(path, { state: { vehicleId: vehicle.id } });
-  };
 
   // Only the latest request may fill the list, so a slow answer for an older page or search is dropped.
   // `quiet` (the background refresh) keeps the cards on screen and shows no error.
@@ -515,7 +508,7 @@ export default function VehicleAvailability() {
         vehicle={viewVehicle}
         onClose={() => setViewVehicle(null)}
         canOpenUtilization={canOpenUtilization}
-        onUtilizationSummary={openUtilizationSummary}
+        canManageUtilization={user?.role === 'Operations'}
       />
       <DriverDetails driver={viewDriver} truck={viewDriver ? vehicles.find(vehicle => vehicle.driver?.id === viewDriver.id) ?? null : null} onClose={() => setViewDriver(null)} />
       <HelperDetails helper={viewHelper} truck={viewHelper ? vehicles.find(vehicle => vehicle.helpers?.some(member => member.id === viewHelper.id)) ?? null : null} onClose={() => setViewHelper(null)} />
@@ -760,17 +753,18 @@ function HelperGrid({
 }
 
 const VEHICLE_TABS = [['crew', 'Vehicle & Crew'], ['repair', 'Maintenance & Repair Status'], ['schedule', 'Upcoming Schedule']] as const;
+const VEHICLE_TABS_WITH_UTILIZATION = [...VEHICLE_TABS, ['utilization', 'Utilization Summaries']] as const;
 
 function VehicleDetails({
   vehicle,
   onClose,
   canOpenUtilization,
-  onUtilizationSummary,
+  canManageUtilization,
 }: {
   vehicle: VehicleAvailabilityRecord | null;
   onClose: () => void;
   canOpenUtilization: boolean;
-  onUtilizationSummary: (vehicle: VehicleAvailabilityRecord) => void;
+  canManageUtilization: boolean;
 }) {
   const [details, setDetails] = useState<VehicleAvailabilityRecord | null>(vehicle);
   const [loading, setLoading] = useState(false);
@@ -843,7 +837,7 @@ function VehicleDetails({
 
           {/* Keyed by vehicle, so each one opens on the first tab. All panels stay mounted (hidden
               when inactive), so switching tabs never refetches. */}
-          <DetailTabs key={details.id} label="Vehicle detail sections" tabs={VEHICLE_TABS}>
+          <DetailTabs key={details.id} label="Vehicle detail sections" tabs={canOpenUtilization ? VEHICLE_TABS_WITH_UTILIZATION : VEHICLE_TABS}>
 
             <Tabs.Content value="crew" forceMount className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 data-[state=inactive]:hidden">
               <section className="min-w-0 rounded-2xl border border-slate-200/70 bg-white p-4 shadow-sm">
@@ -928,20 +922,14 @@ function VehicleDetails({
                 </div>}
               </section>
             </Tabs.Content>
+
+            {canOpenUtilization && <Tabs.Content value="utilization">
+              <VehicleUtilizationTab vehicleId={details.id} canManage={canManageUtilization} />
+            </Tabs.Content>}
           </DetailTabs>
         </>}
       </div>
       <div className="flex shrink-0 justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
-        {canOpenUtilization && vehicle && (
-          <button
-            type="button"
-            onClick={() => onUtilizationSummary(vehicle)}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#1a1f6e] px-4 text-sm font-medium text-white hover:bg-[#111652] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30"
-          >
-            <Gauge size={16} aria-hidden="true" />
-            Utilization Summary
-          </button>
-        )}
         <button type="button" onClick={onClose} className="h-10 rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1a1f6e]/30">Close</button>
       </div>
     </DialogContent>
